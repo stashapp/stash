@@ -139,6 +139,7 @@
     "show_configuration": "Show Configuration",
     "show_results": "Show results",
     "show_count_results": "Show {count} results",
+    "shutdown": "Shutdown",
     "sidebar": {
       "close": "Close sidebar",
       "open": "Open sidebar",
@@ -1061,6 +1062,7 @@
     "overwrite_filter_warning": "Saved filter \"{entityName}\" will be overwritten.",
     "performers_found": "{count} performers found",
     "reassign_entity_title": "{count, plural, one {Reassign {singularEntity}} other {Reassign {pluralEntity}}}",
+    "shutdown_confirm": "Are you sure you want to shut the server down?",
     "stashid_exists_warning": "The existing stash id for this stash-box will be replaced.",
     "reassign_files": {
       "destination": "Reassign to"
@@ -1198,7 +1200,8 @@
     "invalid_json_string": "Invalid JSON string: {error}",
     "lazy_component_error_help": "If you recently upgraded Stash, please reload the page or clear your browser cache.",
     "loading_type": "Error loading {type}",
-    "something_went_wrong": "Something went wrong."
+    "something_went_wrong": "Something went wrong.",
+    "shutdown_failure": "The server may not have been shut down."
   },
   "eta": "ETA",
   "ethnicity": "Ethnicity",
@@ -1571,6 +1574,8 @@
     },
     "welcome_to_stash": "Welcome to Stash"
   },
+  "shutdown_complete_header": "Shutdown",
+  "shutdown_complete_message": "Stash server was shut down.",
   "stash_id": "Stash ID",
   "stash_id_count": "Stash ID Count",
   "stash_id_endpoint": "Stash ID Endpoint URL",

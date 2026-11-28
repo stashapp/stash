@@ -56,6 +56,7 @@ import moment from "moment/min/moment-with-locales";
 import { ErrorMessage } from "./components/Shared/ErrorMessage";
 import cx from "classnames";
 import Welcome from "./components/Setup/Welcome";
+import { Goodbye } from "./components/Goodbye";
 
 const Performers = lazyComponent(
   () => import("./components/Performers/Performers")
@@ -207,6 +208,7 @@ export const App: React.FC = () => {
   const location = useLocation();
   const history = useHistory();
   const setupMatch = useRouteMatch(["/setup", "/migrate", "/welcome"]);
+  const shutdownMatch = useRouteMatch(["/goodbye"]);
 
   // dispatch event when location changes
   useEffect(() => {
@@ -240,7 +242,7 @@ export const App: React.FC = () => {
 
   function maybeRenderNavbar() {
     // don't render navbar for setup views
-    if (!setupMatch) {
+    if (!setupMatch && !shutdownMatch) {
       return <MainNavbar />;
     }
   }
@@ -275,6 +277,7 @@ export const App: React.FC = () => {
             <Route path="/setup" component={Setup} />
             <Route path="/welcome" component={Welcome} />
             <Route path="/migrate" component={Migrate} />
+            <Route path="/goodbye" component={Goodbye} />
             <PluginRoutes />
             <Route component={PageNotFound} />
           </Switch>

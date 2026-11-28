@@ -35,6 +35,7 @@ func (c *LockContext) Cancel() {
 		}()
 
 		select {
+		// nolint: errcheck
 		case <-done:
 			return
 		case <-time.After(5 * time.Second):
