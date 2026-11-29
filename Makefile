@@ -52,7 +52,7 @@ export CGO_ENABLED := 1
 
 # define COMPILER_IMAGE for cross-compilation docker container
 ifndef COMPILER_IMAGE
-  COMPILER_IMAGE := ghcr.io/stashapp/compiler:latest
+  COMPILER_IMAGE := ghcr.io/stashapp/stash-compiler:latest
 endif
 
 # cannot really parallelise the release target
