@@ -156,6 +156,16 @@ input ConfigGeneralInput {
   password: String
   "Maximum session cookie age"
   maxSessionAge: Int
+
+  "Whether to enable Forward Authentication"
+  forwardAuthEnabled: Boolean
+  "What HTTP Header to read the username from, for Forward Auth"
+  forwardAuthHeader: String
+  "Whether to limit Forward Auth to a specific client IP"
+  forwardAuthProxyIPRequired: Boolean
+  "What client IP to limit Forward Auth to"
+  forwardAuthProxyIP: String
+
   "Name of the log file"
   logFile: String
   "Whether to also output to stderr"
@@ -300,6 +310,16 @@ type ConfigGeneralResult {
   password: String!
   "Maximum session cookie age"
   maxSessionAge: Int!
+
+  "Whether to enable Forward Authentication"
+  forwardAuthEnabled: Boolean!
+  "What HTTP Header to read the username from, for Forward Auth"
+  forwardAuthHeader: String
+  "Whether to limit Forward Auth to a specific client IP"
+  forwardAuthProxyIPRequired: Boolean!
+  "What client IP to limit Forward Auth to"
+  forwardAuthProxyIP: String
+
   "Name of the log file"
   logFile: String
   "Whether to also output to stderr"

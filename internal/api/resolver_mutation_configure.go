@@ -367,6 +367,10 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 	}
 
 	r.setConfigInt(config.MaxSessionAge, input.MaxSessionAge)
+	r.setConfigBool(config.ForwardAuthEnabled, input.ForwardAuthEnabled)
+	r.setConfigString(config.ForwardAuthHeader, input.ForwardAuthHeader)
+	r.setConfigBool(config.ForwardAuthProxyIPRequired, input.ForwardAuthProxyIPRequired)
+	r.setConfigString(config.ForwardAuthProxyIP, input.ForwardAuthProxyIP)
 	r.setConfigString(config.LogFile, input.LogFile)
 	r.setConfigBool(config.LogOut, input.LogOut)
 	r.setConfigBool(config.LogAccess, input.LogAccess)

@@ -4,6 +4,7 @@ package session
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 
 	"github.com/gorilla/sessions"
@@ -24,8 +25,9 @@ const (
 )
 
 const (
-	ApiKeyHeader    = "ApiKey"
-	ApiKeyParameter = "apikey"
+	RemoteUserHeader = "Remote-User"
+	ApiKeyHeader     = "ApiKey"
+	ApiKeyParameter  = "apikey"
 )
 
 const (
@@ -167,10 +169,22 @@ func (s *Store) Authenticate(w http.ResponseWriter, r *http.Request) (userID str
 		}
 
 		userID = c.GetUsername()
-	} else {
-		// handle session
-		userID, err = s.GetSessionUserID(w, r)
+		return
 	}
+
+	// if forward auth is enabled, try forward auth, otherwise handle session
+	if c.GetForwardAuthEnabled() {
+		remoteUser := r.Header.Get(c.GetForwardAuthHeader())
+
+		// if header is set, validate user name before returning it
+		if (remoteUser != "" && remoteUser == c.GetUsername() && (!c.GetForwardAuthProxyIPRequired() || c.GetForwardAuthProxyIP().Equal(net.ParseIP(r.RemoteAddr)))) {
+			userID = remoteUser
+			return
+		}
+	}
+
+	// handle session
+	userID, err = s.GetSessionUserID(w, r)
 
 	if err != nil {
 		return "", err
