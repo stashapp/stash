@@ -1,6 +1,6 @@
 host=ghcr.io
 user=stashapp
-repo=compiler
+repo=stash-compiler
 version=14
 
 VERSION_IMAGE = ${host}/${user}/${repo}:${version}
