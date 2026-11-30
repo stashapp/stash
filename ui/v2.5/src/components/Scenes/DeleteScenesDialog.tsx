@@ -154,7 +154,7 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
           id="delete-file"
           checked={deleteFile}
           label={intl.formatMessage({
-            id: "actions.delete_file_and_funscript",
+            id: "actions.delete_file_funscript_and_subtitles",
           })}
           onChange={() => setDeleteFile(!deleteFile)}
         />

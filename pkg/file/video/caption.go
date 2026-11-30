@@ -85,8 +85,12 @@ func getCaptionsLangFromPath(captionPath string) string {
 	return langCode
 }
 
-type CaptionUpdater interface {
+type CaptionFinder interface {
 	GetCaptions(ctx context.Context, fileID models.FileID) ([]*models.VideoCaption, error)
+}
+
+type CaptionUpdater interface {
+	CaptionFinder
 	UpdateCaptions(ctx context.Context, fileID models.FileID, captions []*models.VideoCaption) error
 }
 
