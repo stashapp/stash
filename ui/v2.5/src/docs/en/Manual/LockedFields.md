@@ -27,7 +27,8 @@ An empty field can also be locked, to mark it as intentionally blank.
 
 - A locked field blocks manual edits, including edits made from the other side of the link. For example, a scene with locked galleries cannot be added to or removed from a gallery by editing that gallery's scenes.
 - All automation (Identify, Auto Tag, the Scene Tagger, scraping and the Scene Filename Parser) skips locked fields, and does not create missing performers, tags or studios for a locked field.
-- Deleting or merging a linked performer, tag, gallery, group or studio still updates the scene, even when that field is locked.
+- Deleting or merging a linked performer, tag, gallery, group or studio still updates the scene, even when that field is locked. A merge keeps the same object under one identity, and a deleted object no longer exists to link to.
+- A lock protects against accidental changes, not deliberate ones. Anything that can edit the scene can also unlock a field, and an update that unlocks a field may change it in the same request. This includes plugins and other GraphQL API clients.
 
 ## What respects locked fields
 
@@ -42,7 +43,8 @@ An empty field can also be locked, to mark it as intentionally blank.
 | [Scene Filename Parser](/help/SceneFilenameParser.md) | Parsed values for a locked title, date, studio, performers or tags are ignored. |
 | Bulk edit | Locked fields are skipped on the affected scenes. A warning shows how many scenes are affected, and after saving a notice shows how many scenes were skipped for each field. |
 | Merge | Locked fields on the destination scene keep their values. For locked performers, tags, groups and galleries, the destination keeps its own links and does not gain those of the merged scenes. |
-| GraphQL API | Updates that change a locked field fail with an error. |
+| Scanning | Galleries are not automatically linked to scenes with locked galleries. |
+| GraphQL API | `sceneUpdate` and `scenesUpdate` fail with an error if they change a locked field. A `scenesUpdate` batch fails as a whole, so clients should leave locked fields out. `bulkSceneUpdate` and `sceneMerge` skip locked fields instead, and log the skipped fields. |
 | Import/export | Locked fields are included in the export and restored on import. |
 
 ## Locked fields and the Organized flag
