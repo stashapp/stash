@@ -36,6 +36,10 @@ fragment ConfigGeneralData on ConfigGeneralResult {
   username
   password
   maxSessionAge
+  forwardAuthEnabled
+  forwardAuthHeader
+  forwardAuthProxyIPRequired
+  forwardAuthProxyIP
   logFile
   logOut
   logLevel

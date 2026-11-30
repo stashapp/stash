@@ -51,7 +51,7 @@ const (
 	ForwardAuthEnabledDefault 		  = false
 	ForwardAuthHeader		  		  = "forward_auth.header"
 	ForwardAuthHeaderDefault  		  = "Remote-User"
-	ForwardAuthProxyIPRequired   	  = "ForwardAuthProxyIPRequired"
+	ForwardAuthProxyIPRequired   	  = "forward_auth.proxy_ip_required"
 	ForwardAuthProxyIPRequiredDefault = false
 	ForwardAuthProxyIP		  		  = "forward_auth.proxy_ip"
 
