@@ -103,7 +103,7 @@ func testTagScenes(t *testing.T, tc testTagCase) {
 			ID:           i + 1,
 			Path:         p,
 			TagIDs:       models.NewRelatedIDs([]int{}),
-			LockedFields: models.NewRelatedStrings([]string{}),
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 		})
 	}
 
@@ -112,7 +112,7 @@ func testTagScenes(t *testing.T, tc testTagCase) {
 		ID:           len(scenes) + 1,
 		Path:         matchingPaths[0],
 		TagIDs:       models.NewRelatedIDs([]int{}),
-		LockedFields: models.NewRelatedStrings([]string{models.SceneLockableFieldTags.String()}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{models.SceneLockableFieldTags}),
 	})
 
 	tag := models.Tag{

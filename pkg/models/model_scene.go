@@ -38,13 +38,13 @@ type Scene struct {
 	ResumeTime   float64 `json:"resume_time"`
 	PlayDuration float64 `json:"play_duration"`
 
-	URLs         RelatedStrings  `json:"urls"`
-	LockedFields RelatedStrings  `json:"locked_fields"`
-	GalleryIDs   RelatedIDs      `json:"gallery_ids"`
-	TagIDs       RelatedIDs      `json:"tag_ids"`
-	PerformerIDs RelatedIDs      `json:"performer_ids"`
-	Groups       RelatedGroups   `json:"groups"`
-	StashIDs     RelatedStashIDs `json:"stash_ids"`
+	URLs         RelatedStrings                    `json:"urls"`
+	LockedFields RelatedValues[SceneLockableField] `json:"locked_fields"`
+	GalleryIDs   RelatedIDs                        `json:"gallery_ids"`
+	TagIDs       RelatedIDs                        `json:"tag_ids"`
+	PerformerIDs RelatedIDs                        `json:"performer_ids"`
+	Groups       RelatedGroups                     `json:"groups"`
+	StashIDs     RelatedStashIDs                   `json:"stash_ids"`
 }
 
 func NewScene() Scene {
@@ -88,7 +88,7 @@ type ScenePartial struct {
 	PlayDuration OptionalFloat64
 
 	URLs          *UpdateStrings
-	LockedFields  *UpdateStrings
+	LockedFields  *UpdateValues[SceneLockableField]
 	GalleryIDs    *UpdateIDs
 	TagIDs        *UpdateIDs
 	PerformerIDs  *UpdateIDs
@@ -111,7 +111,7 @@ func (s *Scene) LoadURLs(ctx context.Context, l URLLoader) error {
 }
 
 func (s *Scene) LoadLockedFields(ctx context.Context, l LockedFieldLoader) error {
-	return s.LockedFields.load(func() ([]string, error) {
+	return s.LockedFields.load(func() ([]SceneLockableField, error) {
 		return l.GetLockedFields(ctx, s.ID)
 	})
 }

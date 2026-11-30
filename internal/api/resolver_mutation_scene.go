@@ -52,7 +52,7 @@ func (r *mutationResolver) SceneCreate(ctx context.Context, input models.SceneCr
 	newScene.Rating = input.Rating100
 	newScene.Organized = translator.bool(input.Organized)
 	newScene.StashIDs = models.NewRelatedStashIDs(models.StashIDInputs(input.StashIds).ToStashIDs())
-	newScene.LockedFields = models.NewRelatedStrings(lockedFieldStrings(input.LockedFields))
+	newScene.LockedFields = models.NewRelatedValues(sliceutil.Unique(input.LockedFields))
 
 	newScene.Date, err = translator.datePtr(input.Date)
 	if err != nil {
@@ -224,8 +224,8 @@ func scenePartialFromInput(input models.SceneUpdateInput, translator changesetTr
 	updatedScene.URLs = translator.optionalURLs(input.Urls, input.URL)
 
 	if translator.hasField("locked_fields") {
-		updatedScene.LockedFields = &models.UpdateStrings{
-			Values: lockedFieldStrings(input.LockedFields),
+		updatedScene.LockedFields = &models.UpdateValues[models.SceneLockableField]{
+			Values: sliceutil.Unique(input.LockedFields),
 			Mode:   models.RelationshipUpdateModeSet,
 		}
 	}
@@ -263,14 +263,6 @@ func scenePartialFromInput(input models.SceneUpdateInput, translator changesetTr
 	return &updatedScene, nil
 }
 
-func lockedFieldStrings(fields []models.SceneLockableField) []string {
-	ret := make([]string, len(fields))
-	for i, f := range fields {
-		ret[i] = f.String()
-	}
-	return sliceutil.AppendUniques(nil, ret)
-}
-
 func (r *mutationResolver) sceneUpdate(ctx context.Context, input models.SceneUpdateInput, translator changesetTranslator) (*models.Scene, error) {
 	sceneID, err := strconv.Atoi(input.ID)
 	if err != nil {
@@ -294,7 +286,7 @@ func (r *mutationResolver) sceneUpdate(ctx context.Context, input models.SceneUp
 		return nil, err
 	}
 
-	if err := scene.LoadLockState(ctx, originalScene, qb); err != nil {
+	if err := originalScene.LoadLockState(ctx, qb); err != nil {
 		return nil, err
 	}
 
@@ -466,13 +458,13 @@ func (r *mutationResolver) BulkSceneUpdate(ctx context.Context, input BulkSceneU
 				return fmt.Errorf("scene with id %d not found", sceneID)
 			}
 
-			if err := scene.LoadLockState(ctx, original, qb); err != nil {
+			if err := original.LoadLockState(ctx, qb); err != nil {
 				return err
 			}
 
 			// bulk edits skip locked fields rather than failing the whole batch
 			partial := updatedScene
-			if removed := scene.RemoveLockedFields(original, &partial); len(removed) > 0 {
+			if removed := original.RemoveLockedFields(&partial); len(removed) > 0 {
 				logger.Infof("Bulk update: skipping locked fields %v for scene %d", removed, sceneID)
 			}
 

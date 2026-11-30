@@ -1,4 +1,4 @@
-package scene
+package models_test
 
 import (
 	"testing"
@@ -10,18 +10,19 @@ import (
 func TestLockViolations(t *testing.T) {
 	title := models.SceneLockableFieldTitle
 	studioID := 1
+	otherIndex := 2
 	date, _ := models.ParseDate("2020-01-02")
 
-	newScene := func(locked ...string) *models.Scene {
+	newScene := func(locked ...models.SceneLockableField) *models.Scene {
 		if locked == nil {
-			locked = []string{}
+			locked = []models.SceneLockableField{}
 		}
 		return &models.Scene{
 			Title:        "title",
 			Date:         &date,
 			StudioID:     &studioID,
 			URLs:         models.NewRelatedStrings([]string{"a"}),
-			LockedFields: models.NewRelatedStrings(locked),
+			LockedFields: models.NewRelatedValues(locked),
 			PerformerIDs: models.NewRelatedIDs([]int{1, 2}),
 			TagIDs:       models.NewRelatedIDs([]int{1}),
 			GalleryIDs:   models.NewRelatedIDs([]int{}),
@@ -36,8 +37,8 @@ func TestLockViolations(t *testing.T) {
 		return &models.UpdateGroupIDs{Groups: v, Mode: mode}
 	}
 
-	setLocks := func(p models.ScenePartial, locked ...string) models.ScenePartial {
-		p.LockedFields = &models.UpdateStrings{Values: locked, Mode: models.RelationshipUpdateModeSet}
+	setLocks := func(p models.ScenePartial, locked ...models.SceneLockableField) models.ScenePartial {
+		p.LockedFields = &models.UpdateValues[models.SceneLockableField]{Values: locked, Mode: models.RelationshipUpdateModeSet}
 		return p
 	}
 
@@ -66,6 +67,7 @@ func TestLockViolations(t *testing.T) {
 		{"locked galleries set", newScene("GALLERIES"), models.ScenePartial{GalleryIDs: ids(models.RelationshipUpdateModeSet, 1)}, []models.SceneLockableField{models.SceneLockableFieldGalleries}},
 		{"locked groups added", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeAdd, models.GroupsScenes{GroupID: 2})}, []models.SceneLockableField{models.SceneLockableFieldGroups}},
 		{"locked groups add existing", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeAdd, models.GroupsScenes{GroupID: 1})}, nil},
+		{"locked groups add existing with new index", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeAdd, models.GroupsScenes{GroupID: 1, SceneIndex: &otherIndex})}, nil},
 		{"locked groups same set", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeSet, models.GroupsScenes{GroupID: 1, SceneIndex: &studioID})}, nil},
 		{"locked groups index changed", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeSet, models.GroupsScenes{GroupID: 1})}, []models.SceneLockableField{models.SceneLockableFieldGroups}},
 		{"locked groups removed", newScene("GROUPS"), models.ScenePartial{GroupIDs: groups(models.RelationshipUpdateModeRemove, models.GroupsScenes{GroupID: 1})}, []models.SceneLockableField{models.SceneLockableFieldGroups}},
@@ -73,7 +75,7 @@ func TestLockViolations(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, LockViolations(tt.scene, tt.partial))
+			assert.Equal(t, tt.want, tt.scene.LockViolations(tt.partial))
 		})
 	}
 }
@@ -81,14 +83,14 @@ func TestLockViolations(t *testing.T) {
 func TestRemoveLockedFields(t *testing.T) {
 	s := &models.Scene{
 		Title:        "title",
-		LockedFields: models.NewRelatedStrings([]string{"TITLE"}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{"TITLE"}),
 	}
 	p := models.ScenePartial{
 		Title:   models.NewOptionalString("new"),
 		Details: models.NewOptionalString("details"),
 	}
 
-	removed := RemoveLockedFields(s, &p)
+	removed := s.RemoveLockedFields(&p)
 
 	assert.Equal(t, []models.SceneLockableField{models.SceneLockableFieldTitle}, removed)
 	assert.False(t, p.Title.Set)
@@ -97,7 +99,7 @@ func TestRemoveLockedFields(t *testing.T) {
 
 func TestRemoveLockedFields_relationships(t *testing.T) {
 	s := &models.Scene{
-		LockedFields: models.NewRelatedStrings([]string{"PERFORMERS", "TAGS", "GROUPS", "GALLERIES"}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{"PERFORMERS", "TAGS", "GROUPS", "GALLERIES"}),
 		PerformerIDs: models.NewRelatedIDs([]int{}),
 		TagIDs:       models.NewRelatedIDs([]int{}),
 		GalleryIDs:   models.NewRelatedIDs([]int{}),
@@ -111,11 +113,42 @@ func TestRemoveLockedFields_relationships(t *testing.T) {
 		GroupIDs:     &models.UpdateGroupIDs{Groups: []models.GroupsScenes{{GroupID: 1}}, Mode: models.RelationshipUpdateModeAdd},
 	}
 
-	removed := RemoveLockedFields(s, &p)
+	removed := s.RemoveLockedFields(&p)
 
 	assert.Len(t, removed, 4)
 	assert.Nil(t, p.PerformerIDs)
 	assert.Nil(t, p.TagIDs)
 	assert.Nil(t, p.GalleryIDs)
 	assert.Nil(t, p.GroupIDs)
+}
+
+func TestRemoveLockedFields_allFields(t *testing.T) {
+	s := &models.Scene{
+		LockedFields: models.NewRelatedValues(models.AllSceneLockableField),
+		URLs:         models.NewRelatedStrings([]string{}),
+		PerformerIDs: models.NewRelatedIDs([]int{}),
+		TagIDs:       models.NewRelatedIDs([]int{}),
+		GalleryIDs:   models.NewRelatedIDs([]int{}),
+		Groups:       models.NewRelatedGroups([]models.GroupsScenes{}),
+	}
+	date, _ := models.ParseDate("2020-01-02")
+	add := &models.UpdateIDs{IDs: []int{1}, Mode: models.RelationshipUpdateModeAdd}
+	p := models.ScenePartial{
+		Title:          models.NewOptionalString("v"),
+		Code:           models.NewOptionalString("v"),
+		Details:        models.NewOptionalString("v"),
+		Director:       models.NewOptionalString("v"),
+		Date:           models.NewOptionalDate(date),
+		ProductionDate: models.NewOptionalDate(date),
+		StudioID:       models.NewOptionalInt(1),
+		URLs:           &models.UpdateStrings{Values: []string{"v"}, Mode: models.RelationshipUpdateModeAdd},
+		PerformerIDs:   add,
+		TagIDs:         add,
+		GalleryIDs:     add,
+		GroupIDs:       &models.UpdateGroupIDs{Groups: []models.GroupsScenes{{GroupID: 1}}, Mode: models.RelationshipUpdateModeAdd},
+	}
+
+	// every lockable field must be detected and cleared
+	assert.Equal(t, models.AllSceneLockableField, s.RemoveLockedFields(&p))
+	assert.Empty(t, s.LockViolations(p))
 }

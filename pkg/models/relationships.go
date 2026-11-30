@@ -68,7 +68,7 @@ type URLLoader interface {
 }
 
 type LockedFieldLoader interface {
-	GetLockedFields(ctx context.Context, relatedID int) ([]string, error)
+	GetLockedFields(ctx context.Context, relatedID int) ([]SceneLockableField, error)
 }
 
 // RelatedIDs represents a list of related IDs.

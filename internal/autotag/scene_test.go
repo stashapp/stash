@@ -191,7 +191,7 @@ func TestScenePerformers(t *testing.T) {
 			ID:           sceneID,
 			Path:         test.Path,
 			PerformerIDs: models.NewRelatedIDs([]int{}),
-			LockedFields: models.NewRelatedStrings([]string{}),
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 		}
 
 		if test.Matches {
@@ -296,7 +296,7 @@ func TestSceneStudios(t *testing.T) {
 	lockedScene := models.Scene{
 		ID:           sceneID,
 		Path:         "/" + studioName + "/file" + sceneExt,
-		LockedFields: models.NewRelatedStrings([]string{models.SceneLockableFieldStudio.String()}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{models.SceneLockableFieldStudio}),
 	}
 	assert.Nil(SceneStudios(testCtx, &lockedScene, db.Scene, db.Studio, nil))
 	db.Scene.AssertNotCalled(t, "UpdatePartial", mock.Anything, mock.Anything, mock.Anything)
@@ -343,7 +343,7 @@ func TestSceneTags(t *testing.T) {
 			ID:           sceneID,
 			Path:         test.Path,
 			TagIDs:       models.NewRelatedIDs([]int{}),
-			LockedFields: models.NewRelatedStrings([]string{}),
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 		}
 		err := SceneTags(testCtx, &scene, db.Scene, db.Tag, nil)
 
@@ -389,7 +389,7 @@ func TestSceneLockedPerformersTags(t *testing.T) {
 		Path:         "/performer tag/file.mp4",
 		PerformerIDs: models.NewRelatedIDs([]int{}),
 		TagIDs:       models.NewRelatedIDs([]int{}),
-		LockedFields: models.NewRelatedStrings([]string{models.SceneLockableFieldPerformers.String(), models.SceneLockableFieldTags.String()}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{models.SceneLockableFieldPerformers, models.SceneLockableFieldTags}),
 	}
 
 	assert.Nil(t, ScenePerformers(testCtx, &s, db.Scene, db.Performer, nil))

@@ -870,15 +870,15 @@ func (_m *SceneReaderWriter) GetGroups(ctx context.Context, id int) ([]models.Gr
 }
 
 // GetLockedFields provides a mock function with given fields: ctx, relatedID
-func (_m *SceneReaderWriter) GetLockedFields(ctx context.Context, relatedID int) ([]string, error) {
+func (_m *SceneReaderWriter) GetLockedFields(ctx context.Context, relatedID int) ([]models.SceneLockableField, error) {
 	ret := _m.Called(ctx, relatedID)
 
-	var r0 []string
-	if rf, ok := ret.Get(0).(func(context.Context, int) []string); ok {
+	var r0 []models.SceneLockableField
+	if rf, ok := ret.Get(0).(func(context.Context, int) []models.SceneLockableField); ok {
 		r0 = rf(ctx, relatedID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
+			r0 = ret.Get(0).([]models.SceneLockableField)
 		}
 	}
 

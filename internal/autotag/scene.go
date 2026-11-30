@@ -41,11 +41,11 @@ func getSceneFileTagger(s *models.Scene, cache *match.Cache) tagger {
 //
 // Scenes will not be tagged if performers are locked.
 func ScenePerformers(ctx context.Context, s *models.Scene, rw ScenePerformerUpdater, performerReader models.PerformerAutoTagQueryer, cache *match.Cache) error {
-	if err := s.LoadLockedFields(ctx, rw); err != nil {
+	locked, err := s.LoadIsLocked(ctx, rw, models.SceneLockableFieldPerformers)
+	if err != nil {
 		return err
 	}
-
-	if s.IsLocked(models.SceneLockableFieldPerformers) {
+	if locked {
 		return nil
 	}
 
@@ -78,11 +78,11 @@ func SceneStudios(ctx context.Context, s *models.Scene, rw SceneFinderUpdater, s
 		return nil
 	}
 
-	if err := s.LoadLockedFields(ctx, rw); err != nil {
+	locked, err := s.LoadIsLocked(ctx, rw, models.SceneLockableFieldStudio)
+	if err != nil {
 		return err
 	}
-
-	if s.IsLocked(models.SceneLockableFieldStudio) {
+	if locked {
 		return nil
 	}
 
@@ -97,11 +97,11 @@ func SceneStudios(ctx context.Context, s *models.Scene, rw SceneFinderUpdater, s
 //
 // Scenes will not be tagged if tags are locked.
 func SceneTags(ctx context.Context, s *models.Scene, rw SceneTagUpdater, tagReader models.TagAutoTagQueryer, cache *match.Cache) error {
-	if err := s.LoadLockedFields(ctx, rw); err != nil {
+	locked, err := s.LoadIsLocked(ctx, rw, models.SceneLockableFieldTags)
+	if err != nil {
 		return err
 	}
-
-	if s.IsLocked(models.SceneLockableFieldTags) {
+	if locked {
 		return nil
 	}
 

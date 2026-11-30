@@ -5785,7 +5785,7 @@ func Test_sceneQueryBuilder_LockedFields(t *testing.T) {
 
 		s := models.Scene{
 			Title:        "locked",
-			LockedFields: models.NewRelatedStrings([]string{"TITLE", "DATE"}),
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{"TITLE", "DATE"}),
 		}
 		if !assert.NoError(qb.Create(ctx, &s, nil)) {
 			return
@@ -5793,16 +5793,16 @@ func Test_sceneQueryBuilder_LockedFields(t *testing.T) {
 
 		got, err := qb.GetLockedFields(ctx, s.ID)
 		assert.NoError(err)
-		assert.ElementsMatch([]string{"TITLE", "DATE"}, got)
+		assert.ElementsMatch([]models.SceneLockableField{"TITLE", "DATE"}, got)
 
 		_, err = qb.UpdatePartial(ctx, s.ID, models.ScenePartial{
-			LockedFields: &models.UpdateStrings{Values: []string{"STUDIO"}, Mode: models.RelationshipUpdateModeSet},
+			LockedFields: &models.UpdateValues[models.SceneLockableField]{Values: []models.SceneLockableField{"STUDIO"}, Mode: models.RelationshipUpdateModeSet},
 		})
 		assert.NoError(err)
 
 		got, err = qb.GetLockedFields(ctx, s.ID)
 		assert.NoError(err)
-		assert.Equal([]string{"STUDIO"}, got)
+		assert.Equal([]models.SceneLockableField{"STUDIO"}, got)
 
 		assert.NoError(qb.Destroy(ctx, s.ID))
 

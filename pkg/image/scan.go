@@ -7,13 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/models/paths"
 	"github.com/stashapp/stash/pkg/plugin"
 	"github.com/stashapp/stash/pkg/plugin/hook"
+	"github.com/stashapp/stash/pkg/scene"
 	"github.com/stashapp/stash/pkg/txn"
 )
 
@@ -40,11 +40,7 @@ type GalleryFinderCreator interface {
 	UpdatePartial(ctx context.Context, id int, updatedGallery models.GalleryPartial) (*models.Gallery, error)
 }
 
-type ScanSceneFinderUpdater interface {
-	FindByPath(ctx context.Context, p string) ([]*models.Scene, error)
-	AddGalleryIDs(ctx context.Context, sceneID int, galleryIDs []int) error
-	models.LockedFieldLoader
-}
+type ScanSceneFinderUpdater = scene.GalleryAssociator
 
 type ScanConfig interface {
 	GetCreateGalleriesFromFolders() bool
@@ -343,32 +339,7 @@ func (h *ScanHandler) getOrCreateZipBasedGallery(ctx context.Context, zipFile mo
 func (h *ScanHandler) associateScene(ctx context.Context, existing *models.Gallery, zipFile models.File) error {
 	galleryIDs := []int{existing.ID}
 
-	path := zipFile.Base().Path
-	withoutExt := strings.TrimSuffix(path, filepath.Ext(path)) + ".*"
-
-	// find scenes with a file that matches
-	scenes, err := h.SceneFinderUpdater.FindByPath(ctx, withoutExt)
-	if err != nil {
-		return err
-	}
-
-	for _, s := range scenes {
-		if err := s.LoadLockedFields(ctx, h.SceneFinderUpdater); err != nil {
-			return err
-		}
-		if s.IsLocked(models.SceneLockableFieldGalleries) {
-			logger.Infof("associate: skipping scene %d for gallery %s: galleries are locked", s.ID, path)
-			continue
-		}
-
-		// found related Scene
-		logger.Infof("associate: Gallery %s is related to scene: %d", path, s.ID)
-		if err := h.SceneFinderUpdater.AddGalleryIDs(ctx, s.ID, galleryIDs); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return scene.AssociateGallery(ctx, h.SceneFinderUpdater, zipFile.Base().Path, galleryIDs)
 }
 
 func (h *ScanHandler) getOrCreateGallery(ctx context.Context, f models.File) (*models.Gallery, error) {

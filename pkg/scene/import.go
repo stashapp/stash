@@ -91,15 +91,15 @@ func (i *Importer) PreImport(ctx context.Context) error {
 }
 
 func (i *Importer) populateLockedFields() error {
-	fields := []string{}
+	fields := []models.SceneLockableField{}
 	for _, f := range i.Input.LockedFields {
-		if !models.SceneLockableField(f).IsValid() {
+		if !f.IsValid() {
 			return fmt.Errorf("invalid locked field %q", f)
 		}
 		fields = sliceutil.AppendUnique(fields, f)
 	}
 
-	i.scene.LockedFields = models.NewRelatedStrings(fields)
+	i.scene.LockedFields = models.NewRelatedValues(fields)
 	return nil
 }
 

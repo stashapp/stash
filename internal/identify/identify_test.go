@@ -257,7 +257,7 @@ func TestSceneIdentifier_modifyScene(t *testing.T) {
 			args{
 				&models.Scene{
 					URLs:         models.NewRelatedStrings([]string{}),
-					LockedFields: models.NewRelatedStrings([]string{}),
+					LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 					PerformerIDs: models.NewRelatedIDs([]int{}),
 					TagIDs:       models.NewRelatedIDs([]int{}),
 					StashIDs:     models.NewRelatedStashIDs([]models.StashID{}),
@@ -647,7 +647,7 @@ func Test_getSceneUpdater_performerGenders(t *testing.T) {
 	scene := &models.Scene{
 		ID:           1,
 		URLs:         models.NewRelatedStrings([]string{}),
-		LockedFields: models.NewRelatedStrings([]string{}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 		PerformerIDs: models.NewRelatedIDs([]int{}),
 		TagIDs:       models.NewRelatedIDs([]int{}),
 		StashIDs:     models.NewRelatedStashIDs([]models.StashID{}),
@@ -744,7 +744,7 @@ func Test_getSceneUpdater_lockedFields(t *testing.T) {
 		ID:           1,
 		Title:        "title",
 		URLs:         models.NewRelatedStrings([]string{}),
-		LockedFields: models.NewRelatedStrings([]string{"TITLE", "STUDIO", "PERFORMERS", "TAGS"}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{"TITLE", "STUDIO", "PERFORMERS", "TAGS"}),
 		PerformerIDs: models.NewRelatedIDs([]int{}),
 		TagIDs:       models.NewRelatedIDs([]int{}),
 		StashIDs:     models.NewRelatedStashIDs([]models.StashID{}),

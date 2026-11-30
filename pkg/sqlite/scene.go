@@ -310,7 +310,7 @@ func (qb *SceneStore) Create(ctx context.Context, newObject *models.Scene, fileI
 	}
 
 	if newObject.LockedFields.Loaded() {
-		if err := scenesLockedFieldsTableMgr.insertJoins(ctx, id, newObject.LockedFields.List()); err != nil {
+		if err := scenesLockedFieldsTableMgr.insertJoins(ctx, id, lockedFieldStrings(newObject.LockedFields.List())); err != nil {
 			return err
 		}
 	}
@@ -375,7 +375,7 @@ func (qb *SceneStore) UpdatePartial(ctx context.Context, id int, partial models.
 		}
 	}
 	if partial.LockedFields != nil {
-		if err := scenesLockedFieldsTableMgr.modifyJoins(ctx, id, partial.LockedFields.Values, partial.LockedFields.Mode); err != nil {
+		if err := scenesLockedFieldsTableMgr.modifyJoins(ctx, id, lockedFieldStrings(partial.LockedFields.Values), partial.LockedFields.Mode); err != nil {
 			return nil, err
 		}
 	}
@@ -428,7 +428,7 @@ func (qb *SceneStore) Update(ctx context.Context, updatedObject *models.Scene) e
 	}
 
 	if updatedObject.LockedFields.Loaded() {
-		if err := scenesLockedFieldsTableMgr.replaceJoins(ctx, updatedObject.ID, updatedObject.LockedFields.List()); err != nil {
+		if err := scenesLockedFieldsTableMgr.replaceJoins(ctx, updatedObject.ID, lockedFieldStrings(updatedObject.LockedFields.List())); err != nil {
 			return err
 		}
 	}
@@ -1431,8 +1431,16 @@ func (qb *SceneStore) GetURLs(ctx context.Context, sceneID int) ([]string, error
 	return scenesURLsTableMgr.get(ctx, sceneID)
 }
 
-func (qb *SceneStore) GetLockedFields(ctx context.Context, sceneID int) ([]string, error) {
-	return scenesLockedFieldsTableMgr.get(ctx, sceneID)
+func (qb *SceneStore) GetLockedFields(ctx context.Context, sceneID int) ([]models.SceneLockableField, error) {
+	v, err := scenesLockedFieldsTableMgr.get(ctx, sceneID)
+	if err != nil {
+		return nil, err
+	}
+	return sliceutil.Map(v, func(f string) models.SceneLockableField { return models.SceneLockableField(f) }), nil
+}
+
+func lockedFieldStrings(v []models.SceneLockableField) []string {
+	return sliceutil.Map(v, models.SceneLockableField.String)
 }
 
 func (qb *SceneStore) GetCover(ctx context.Context, sceneID int) ([]byte, error) {

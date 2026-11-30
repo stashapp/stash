@@ -410,12 +410,7 @@ func (r *sceneResolver) LockedFields(ctx context.Context, obj *models.Scene) ([]
 		}
 	}
 
-	ret := make([]models.SceneLockableField, len(obj.LockedFields.List()))
-	for i, f := range obj.LockedFields.List() {
-		ret[i] = models.SceneLockableField(f)
-	}
-
-	return ret, nil
+	return obj.LockedFields.List(), nil
 }
 
 func (r *sceneResolver) OCounter(ctx context.Context, obj *models.Scene) (*int, error) {

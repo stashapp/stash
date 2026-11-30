@@ -95,15 +95,15 @@ func (tagger *Tagger) StudioScenes(ctx context.Context, p *models.Studio, paths 
 
 			tagged := false
 			if err := txn.WithTxn(ctx, tagger.TxnManager, func(ctx context.Context) error {
-				if err := o.LoadLockedFields(ctx, rw); err != nil {
+				locked, err := o.LoadIsLocked(ctx, rw, models.SceneLockableFieldStudio)
+				if err != nil {
 					return err
 				}
-
-				if o.IsLocked(models.SceneLockableFieldStudio) {
+				if locked {
 					return nil
 				}
 
-				_, err := rw.UpdatePartial(ctx, o.ID, scenePartial)
+				_, err = rw.UpdatePartial(ctx, o.ID, scenePartial)
 				tagged = err == nil
 				return err
 			}); err != nil {

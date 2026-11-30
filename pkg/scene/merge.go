@@ -42,12 +42,12 @@ func (s *Service) Merge(ctx context.Context, sourceIDs []int, destinationID int,
 		return fmt.Errorf("destination scene ID %d not found", destinationID)
 	}
 
-	if err := LoadLockState(ctx, dest, s.Repository); err != nil {
+	if err := dest.LoadLockState(ctx, s.Repository); err != nil {
 		return err
 	}
 
 	// the destination keeps its own values for locked fields
-	if skipped := RemoveLockedFields(dest, &scenePartial); len(skipped) > 0 {
+	if skipped := dest.RemoveLockedFields(&scenePartial); len(skipped) > 0 {
 		logger.Infof("Merge: keeping locked fields %v on scene %d", skipped, destinationID)
 	}
 

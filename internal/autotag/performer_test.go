@@ -56,7 +56,7 @@ func testPerformerScenes(t *testing.T, performerName, expectedRegex string) {
 			ID:           i + 1,
 			Path:         p,
 			PerformerIDs: models.NewRelatedIDs([]int{}),
-			LockedFields: models.NewRelatedStrings([]string{}),
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{}),
 		})
 	}
 
@@ -65,7 +65,7 @@ func testPerformerScenes(t *testing.T, performerName, expectedRegex string) {
 		ID:           len(scenes) + 1,
 		Path:         matchingPaths[0],
 		PerformerIDs: models.NewRelatedIDs([]int{}),
-		LockedFields: models.NewRelatedStrings([]string{models.SceneLockableFieldPerformers.String()}),
+		LockedFields: models.NewRelatedValues([]models.SceneLockableField{models.SceneLockableFieldPerformers}),
 	})
 
 	performer := models.Performer{

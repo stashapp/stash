@@ -210,7 +210,7 @@ func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, 
 		}
 	}
 
-	if removed := scene.RemoveLockedFields(s, &ret.Partial); len(removed) > 0 {
+	if removed := s.RemoveLockedFields(&ret.Partial); len(removed) > 0 {
 		logger.Infof("Skipping locked fields %v for %s", removed, s.DisplayName())
 	}
 
@@ -300,7 +300,7 @@ func (t *SceneIdentifier) modifyScene(ctx context.Context, s *models.Scene, resu
 	var updater *scene.UpdateSet
 	if err := txn.WithTxn(ctx, t.TxnManager, func(ctx context.Context) error {
 		// load scene relationships
-		if err := scene.LoadLockState(ctx, s, t.SceneReaderUpdater); err != nil {
+		if err := s.LoadLockState(ctx, t.SceneReaderUpdater); err != nil {
 			return err
 		}
 		if err := s.LoadPerformerIDs(ctx, t.SceneReaderUpdater); err != nil {
@@ -358,10 +358,11 @@ func (t *SceneIdentifier) addTagToScene(ctx context.Context, s *models.Scene, ta
 			return fmt.Errorf("error converting tag ID %s: %w", tagToAdd, err)
 		}
 
-		if err := s.LoadLockedFields(ctx, t.SceneReaderUpdater); err != nil {
+		locked, err := s.LoadIsLocked(ctx, t.SceneReaderUpdater, models.SceneLockableFieldTags)
+		if err != nil {
 			return err
 		}
-		if s.IsLocked(models.SceneLockableFieldTags) {
+		if locked {
 			return nil
 		}
 

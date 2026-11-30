@@ -59,10 +59,11 @@ func (tagger *Tagger) PerformerScenes(ctx context.Context, p *models.Performer, 
 
 	for _, tt := range t {
 		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
-			if err := o.LoadLockedFields(ctx, rw); err != nil {
+			locked, err := o.LoadIsLocked(ctx, rw, models.SceneLockableFieldPerformers)
+			if err != nil {
 				return false, err
 			}
-			if o.IsLocked(models.SceneLockableFieldPerformers) {
+			if locked {
 				return false, nil
 			}
 
