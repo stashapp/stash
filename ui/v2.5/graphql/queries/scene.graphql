@@ -48,6 +48,18 @@ query FindFullScenes($ids: [Int!]) {
   }
 }
 
+query FindScenesAssociatedFiles($ids: [Int!]) {
+  findScenes(scene_ids: $ids) {
+    scenes {
+      id
+      files {
+        id
+        associated_files
+      }
+    }
+  }
+}
+
 query FindSceneMarkerTags($id: ID!) {
   sceneMarkerTags(scene_id: $id) {
     tag {

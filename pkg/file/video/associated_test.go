@@ -46,6 +46,13 @@ func TestGetAssociatedFilePaths(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, []string{funscript, enSrt, vtt}, got)
 
+	// files inside zip archives have no associated files on disk
+	zipID := models.FileID(2)
+	zipped := &models.VideoFile{BaseFile: &models.BaseFile{ID: 1, Path: videoPath, DirEntry: models.DirEntry{ZipFileID: &zipID}}}
+	got, err = GetAssociatedFilePaths(context.Background(), captions, zipped)
+	assert.NoError(t, err)
+	assert.Empty(t, got)
+
 	// no funscript, no captions
 	os.Remove(funscript)
 	got, err = GetAssociatedFilePaths(context.Background(), fakeCaptionFinder{}, f)

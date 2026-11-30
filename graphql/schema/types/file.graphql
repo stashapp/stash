@@ -105,6 +105,9 @@ type VideoFile implements BaseFile {
   frame_rate: Float!
   bit_rate: Int!
 
+  "Paths of existing sidecar files (funscript, captions) associated with this file"
+  associated_files: [String!]!
+
   scenes: [Scene!]!
 
   created_at: Time!

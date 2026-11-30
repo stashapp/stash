@@ -165,14 +165,9 @@ func (s *Service) deleteFiles(ctx context.Context, scene *models.Scene, fileDele
 
 		// Collect associated files (funscript, captions) before destroying the
 		// file entry, since the caption rows are cascade-deleted with it.
-		// Like file.Destroy, skip files inside zip archives: their paths are
-		// virtual and the zip itself must not be touched.
-		var associatedPaths []string
-		if f.ZipFileID == nil {
-			associatedPaths, err = video.GetAssociatedFilePaths(ctx, s.File, f)
-			if err != nil {
-				return err
-			}
+		associatedPaths, err := video.GetAssociatedFilePaths(ctx, s.File, f)
+		if err != nil {
+			return err
 		}
 
 		const deleteFile = true
