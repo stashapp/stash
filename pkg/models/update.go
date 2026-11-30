@@ -98,12 +98,14 @@ func (u *UpdateIDs) Apply(existing []int) []int {
 	return applyUpdate(u.IDs, u.Mode, existing)
 }
 
-type UpdateStrings struct {
-	Values []string               `json:"values"`
+type UpdateValues[T comparable] struct {
+	Values []T                    `json:"values"`
 	Mode   RelationshipUpdateMode `json:"mode"`
 }
 
-func (u *UpdateStrings) Strings() []string {
+type UpdateStrings = UpdateValues[string]
+
+func (u *UpdateValues[T]) Strings() []T {
 	if u == nil {
 		return nil
 	}
@@ -111,8 +113,8 @@ func (u *UpdateStrings) Strings() []string {
 	return u.Values
 }
 
-// Apply applies the update to a list of existing strings, returning the result.
-func (u *UpdateStrings) Apply(existing []string) []string {
+// Apply applies the update to a list of existing values, returning the result.
+func (u *UpdateValues[T]) Apply(existing []T) []T {
 	if u == nil {
 		return existing
 	}
