@@ -186,9 +186,10 @@ export const SettingsSecurityPanel: React.FC = () => {
 
     <SettingSection headingID="config.general.auth.forward_auth.title">
       <BooleanSetting
+        id="forwardAuthEnabled"
         headingID="config.general.auth.forward_auth.enable"
         subHeadingID="config.general.auth.forward_auth.enable_desc"
-        value={general.forwardAuthEnabled ?? false}
+        checked={general.forwardAuthEnabled ?? false}
         onChange={(v) => saveGeneral({ forwardAuthEnabled: v })}
       />
 
@@ -200,9 +201,10 @@ export const SettingsSecurityPanel: React.FC = () => {
       />
 
       <BooleanSetting
+        id="forwardAuthProxyIPRequired"
         headingID="config.general.auth.forward_auth.proxy_ip_required"
         subHeadingID="config.general.auth.forward_auth.proxy_ip_required_desc"
-        value={general.forwardAuthProxyIPRequired ?? false}
+        checked={general.forwardAuthProxyIPRequired ?? false}
         onChange={(v) => saveGeneral({ forwardAuthProxyIPRequired: v })}
       />
 
