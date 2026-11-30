@@ -172,22 +172,38 @@ func (s *Store) Authenticate(w http.ResponseWriter, r *http.Request) (userID str
 		return
 	}
 
-	// if forward auth is enabled, try forward auth, otherwise handle session
-	if c.GetForwardAuthEnabled() {
-		remoteUser := r.Header.Get(c.GetForwardAuthHeader())
-
-		// if header is set, validate user name before returning it
-		if (remoteUser != "" && remoteUser == c.GetUsername() && (!c.GetForwardAuthProxyIPRequired() || c.GetForwardAuthProxyIP().Equal(net.ParseIP(r.RemoteAddr)))) {
-			userID = remoteUser
-			return
-		}
-	}
-
 	// handle session
 	userID, err = s.GetSessionUserID(w, r)
 
 	if err != nil {
 		return "", err
+	}
+
+	// if forward auth is enabled, try forward auth, otherwise handle session
+	if !c.GetForwardAuthEnabled() {
+		return
+	}
+
+	if c.GetForwardAuthProxyIPRequired() {
+		host, _, splitErr := net.SplitHostPort(r.RemoteAddr)
+		if splitErr != nil {
+			logger.Warnf("Failed to split remote address into host and port: %q (%q)", splitErr, r.RemoteAddr)
+			return
+		}
+		proxyIP := net.ParseIP(host)
+
+		if !c.GetForwardAuthProxyIP().Equal(proxyIP) {
+			logger.Warnf("Proxy IP is enforced, but got request from untrusted proxy: %q", proxyIP)
+			return
+		}
+	}
+
+	remoteUser := r.Header.Get(c.GetForwardAuthHeader())
+
+	// if header is set, validate user name before returning it
+	if remoteUser != "" && remoteUser == c.GetUsername() {
+		userID = remoteUser
+		return
 	}
 
 	return
