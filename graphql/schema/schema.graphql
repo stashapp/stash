@@ -574,6 +574,11 @@ type Mutation {
   submitStashBoxFingerprints(
     input: StashBoxFingerprintSubmissionInput!
   ): Boolean!
+    @deprecated(reason: "use submitStashBoxFingerprintsBatch")
+  "Submit fingerprints to stash-box instance. Returns the fingerprints stash-box rejected."
+  submitStashBoxFingerprintsBatch(
+    input: StashBoxFingerprintSubmissionInput!
+  ): [StashBoxFingerprintRejection!]!
 
   "Submit scene as draft to stash-box instance"
   submitStashBoxSceneDraft(input: StashBoxDraftSubmissionInput!): ID
