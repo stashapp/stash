@@ -172,9 +172,7 @@ func (c *Cache) ReloadScrapers() {
 	scrapers := make(map[string]scraper)
 
 	// Add built-in scrapers
-	freeOnes := getFreeonesScraper(c.globalConfig)
 	autoTag := getAutoTagScraper(c.repository, c.globalConfig)
-	scrapers[freeOnes.spec().ID] = freeOnes
 	scrapers[autoTag.spec().ID] = autoTag
 
 	logger.Debugf("Reading scraper configs from %s", path)
