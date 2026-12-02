@@ -4,6 +4,15 @@ mutation SubmitStashBoxFingerprints(
   submitStashBoxFingerprints(input: $input)
 }
 
+mutation SubmitStashBoxFingerprintsBatch(
+  $input: StashBoxFingerprintSubmissionInput!
+) {
+  submitStashBoxFingerprintsBatch(input: $input) {
+    scene_id
+    error
+  }
+}
+
 mutation StashBoxBatchPerformerTag($input: StashBoxBatchTagInput!) {
   stashBoxBatchPerformerTag(input: $input)
 }

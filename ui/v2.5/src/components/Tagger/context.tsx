@@ -24,6 +24,9 @@ import { errorToString } from "src/utils";
 import { mergeStudioStashIDs } from "./utils";
 import { useTaggerConfig } from "./config";
 
+// scenes per submission request; ~3 fingerprints each keeps a request in one stash-box batch
+const FINGERPRINT_SUBMIT_CHUNK = 100;
+
 export interface ITaggerContextState {
   config: ITaggerConfig;
   setConfig: (c: ITaggerConfig) => void;
@@ -225,43 +228,53 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
     return config.fingerprintQueue[endpoint] ?? [];
   }
 
-  function clearSubmissionQueue() {
-    const endpoint = currentSource?.sourceInput.stash_box_endpoint;
-    if (!config || !endpoint) return;
-
-    setConfig({
-      ...config,
-      fingerprintQueue: {
-        ...config.fingerprintQueue,
-        [endpoint]: [],
-      },
-    });
-  }
-
   const [submitFingerprintsMutation] =
-    GQL.useSubmitStashBoxFingerprintsMutation();
+    GQL.useSubmitStashBoxFingerprintsBatchMutation();
 
   async function submitFingerprints() {
     const endpoint = currentSource?.sourceInput.stash_box_endpoint;
 
     if (!config || !endpoint) return;
 
+    let remaining = config.fingerprintQueue[endpoint] ?? [];
+    const total = remaining.length;
+    const rejected = new Map<string, string>();
+
     try {
       setLoading(true);
-      await submitFingerprintsMutation({
-        variables: {
-          input: {
-            stash_box_endpoint: endpoint,
-            scene_ids: config.fingerprintQueue[endpoint],
+      // submit in chunks so no single request runs long enough to time out
+      while (remaining.length) {
+        const chunk = remaining.slice(0, FINGERPRINT_SUBMIT_CHUNK);
+        const result = await submitFingerprintsMutation({
+          variables: {
+            input: { stash_box_endpoint: endpoint, scene_ids: chunk },
           },
-        },
-      });
+        });
+        for (const r of result.data?.submitStashBoxFingerprintsBatch ?? []) {
+          rejected.set(r.scene_id, r.error);
+        }
 
-      clearSubmissionQueue();
+        // rejected scenes are dropped too: resubmitting them would fail again
+        remaining = remaining.slice(chunk.length);
+        setConfig({
+          ...config,
+          fingerprintQueue: {
+            ...config.fingerprintQueue,
+            [endpoint]: remaining,
+          },
+        });
+      }
     } catch (err) {
       Toast.error(err);
     } finally {
       setLoading(false);
+    }
+
+    if (rejected.size) {
+      Toast.error(
+        `Stash-box rejected fingerprints for ${rejected.size} of ${total} scenes:\n` +
+          [...rejected].map(([id, e]) => `Scene ${id}: ${e}`).join("\n")
+      );
     }
   }
 
@@ -269,11 +282,14 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
     const endpoint = currentSource?.sourceInput.stash_box_endpoint;
     if (!config || !endpoint) return;
 
+    const queue = config.fingerprintQueue[endpoint] ?? [];
+    if (queue.includes(sceneId)) return;
+
     setConfig({
       ...config,
       fingerprintQueue: {
         ...config.fingerprintQueue,
-        [endpoint]: [...(config.fingerprintQueue[endpoint] ?? []), sceneId],
+        [endpoint]: [...queue, sceneId],
       },
     });
   }
