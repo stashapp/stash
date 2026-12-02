@@ -1,0 +1,111 @@
+package stashbox
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stashapp/stash/pkg/models"
+)
+
+type gqlRequest struct {
+	OperationName string `json:"operationName"`
+	Variables     struct {
+		Input json.RawMessage `json:"input"`
+	} `json:"variables"`
+}
+
+func testScenes(n int, endpoint string) []*models.Scene {
+	var ret []*models.Scene
+	for i := 1; i <= n; i++ {
+		ret = append(ret, &models.Scene{
+			ID:       i,
+			StashIDs: models.NewRelatedStashIDs([]models.StashID{{Endpoint: endpoint, StashID: fmt.Sprintf("box-%d", i)}}),
+			Files: models.NewRelatedVideoFiles([]*models.VideoFile{{
+				Duration: 60,
+				BaseFile: &models.BaseFile{Fingerprints: models.Fingerprints{
+					{Type: models.FingerprintTypeMD5, Fingerprint: fmt.Sprintf("md5-%d", i)},
+					{Type: models.FingerprintTypeOshash, Fingerprint: fmt.Sprintf("os-%d", i)},
+				}},
+			}}),
+		})
+	}
+	return ret
+}
+
+func newTestClient(t *testing.T, handler func(req gqlRequest) string) *Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req gqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatal(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(handler(req)))
+	}))
+	t.Cleanup(srv.Close)
+	return NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+}
+
+func TestSubmitFingerprintsBatchesAndMapsRejections(t *testing.T) {
+	var batchSizes []int
+	c := newTestClient(t, func(req gqlRequest) string {
+		var input []map[string]any
+		_ = json.Unmarshal(req.Variables.Input, &input)
+		batchSizes = append(batchSizes, len(input))
+
+		var results []map[string]any
+		for _, fp := range input {
+			r := map[string]any{"hash": fp["hash"], "scene_id": fp["scene_id"]}
+			if fp["hash"] == "os-7" {
+				r["error"] = "scene not found"
+			}
+			results = append(results, r)
+		}
+		b, _ := json.Marshal(map[string]any{"data": map[string]any{"submitFingerprints": results}})
+		return string(b)
+	})
+
+	// 600 scenes x 2 fingerprints = 1200, so two batches
+	rejections, err := c.SubmitFingerprints(context.Background(), testScenes(600, c.box.Endpoint))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(batchSizes) != "[1000 200]" {
+		t.Errorf("batch sizes = %v, want [1000 200]", batchSizes)
+	}
+	if len(rejections) != 1 || rejections[0].SceneID != 7 || rejections[0].Error != "scene not found" {
+		t.Errorf("rejections = %+v", rejections)
+	}
+}
+
+func TestSubmitFingerprintsFallsBackOnOldStashBox(t *testing.T) {
+	singles := 0
+	c := newTestClient(t, func(req gqlRequest) string {
+		if req.OperationName == "SubmitFingerprints" {
+			return `{"errors":[{"message":"Cannot query field \"submitFingerprints\" on type \"Mutation\"."}]}`
+		}
+		singles++
+		return `{"data":{"submitFingerprint":true}}`
+	})
+
+	rejections, err := c.SubmitFingerprints(context.Background(), testScenes(3, c.box.Endpoint))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if singles != 6 || len(rejections) != 0 {
+		t.Errorf("singles = %d, rejections = %+v", singles, rejections)
+	}
+}
+
+func TestSubmitFingerprintsReturnsTransportError(t *testing.T) {
+	c := newTestClient(t, func(req gqlRequest) string {
+		return `{"errors":[{"message":"internal error"}]}`
+	})
+
+	if _, err := c.SubmitFingerprints(context.Background(), testScenes(1, c.box.Endpoint)); err == nil {
+		t.Error("expected error")
+	}
+}
