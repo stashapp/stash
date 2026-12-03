@@ -469,29 +469,43 @@ func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) 
 		res, err := c.client.SubmitFingerprints(ctx, batch)
 		if isBatchSubmitUnsupported(err) {
 			logger.Debugf("stash-box %s does not support batch fingerprint submission, submitting individually", endpoint)
-			return rejections, c.submitFingerprintsSingly(ctx, fingerprints[start:])
+			single, err := c.submitFingerprintsSingly(ctx, fingerprints[start:], localIDs[start:])
+			if err != nil {
+				return nil, err
+			}
+			rejections = append(rejections, single...)
+			logRejections(rejections)
+			return rejections, nil
 		}
 		if err != nil {
 			return nil, err
 		}
 
 		// map results back by stash-box scene and hash; result order is not guaranteed
-		byKey := make(map[string][]int)
+		type fingerprintKey struct{ sceneID, hash string }
+		byKey := make(map[fingerprintKey][]int)
 		for i, fp := range batch {
-			k := fp.SceneID + "|" + fp.Hash
+			k := fingerprintKey{fp.SceneID, fp.Hash}
 			byKey[k] = append(byKey[k], localIDs[start+i])
 		}
 		for _, r := range res.SubmitFingerprints {
 			if r.Error == nil {
 				continue
 			}
-			for _, id := range byKey[r.SceneID+"|"+r.Hash] {
+			for _, id := range byKey[fingerprintKey{r.SceneID, r.Hash}] {
 				rejections = append(rejections, FingerprintRejection{SceneID: id, Error: *r.Error})
 			}
 		}
 	}
 
+	logRejections(rejections)
 	return rejections, nil
+}
+
+func logRejections(rejections []FingerprintRejection) {
+	for _, rej := range rejections {
+		logger.Warnf("Stash-box rejected fingerprint of scene %d: %s", rej.SceneID, rej.Error)
+	}
 }
 
 // isBatchSubmitUnsupported reports whether err is stash-box rejecting the
@@ -509,8 +523,14 @@ func isBatchSubmitUnsupported(err error) bool {
 	return false
 }
 
-func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*graphql.FingerprintBatchSubmission) error {
-	for _, fp := range fingerprints {
+// submitFingerprintsSingly submits fingerprints one at a time, for stash-boxes
+// without submitFingerprints. localIDs holds the local scene ID of each fingerprint.
+// A GraphQL error on a fingerprint is a rejection; other errors abort.
+func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*graphql.FingerprintBatchSubmission, localIDs []int) ([]FingerprintRejection, error) {
+	var rejections []FingerprintRejection
+	var firstErr error
+
+	for i, fp := range fingerprints {
 		_, err := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
 			SceneID: fp.SceneID,
 			Fingerprint: &graphql.FingerprintInput{
@@ -519,12 +539,26 @@ func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*gr
 				Duration:  fp.Duration,
 			},
 		})
-		if err != nil {
-			return err
+		if err == nil {
+			continue
 		}
+
+		var errResp *clientv2.ErrorResponse
+		if !errors.As(err, &errResp) || errResp.NetworkError != nil || errResp.GqlErrors == nil || len(*errResp.GqlErrors) == 0 {
+			return nil, err
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: (*errResp.GqlErrors)[0].Message})
 	}
 
-	return nil
+	// every fingerprint failing points at the stash-box (e.g. not authorised), not the fingerprints
+	if len(fingerprints) > 0 && len(rejections) == len(fingerprints) {
+		return nil, firstErr
+	}
+
+	return rejections, nil
 }
 
 func appendFingerprintUnique(v []*graphql.FingerprintInput, toAdd *graphql.FingerprintInput) []*graphql.FingerprintInput {

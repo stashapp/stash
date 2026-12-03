@@ -42,18 +42,7 @@ func post88(ctx context.Context, db *sqlx.DB) error {
 		return fmt.Errorf("failed to write backup config: %w", err)
 	}
 
-	m := migrator{db: db}
-	if err := m.withTxn(ctx, func(tx *sqlx.Tx) error {
-		for endpoint, sceneIDs := range queue {
-			for _, id := range sceneIDs {
-				// scenes no longer linked to the endpoint match no row and are dropped
-				if _, err := tx.Exec("UPDATE `scene_stash_ids` SET `fingerprints_pending` = 1 WHERE `scene_id` = ? AND `endpoint` = ?", id, endpoint); err != nil {
-					return fmt.Errorf("queueing scene %d for %s: %w", id, endpoint, err)
-				}
-			}
-		}
-		return nil
-	}); err != nil {
+	if err := applyFingerprintQueue(ctx, db, queue); err != nil {
 		return err
 	}
 
@@ -63,6 +52,22 @@ func post88(ctx context.Context, db *sqlx.DB) error {
 	}
 
 	return nil
+}
+
+// applyFingerprintQueue marks the queued scenes as pending for their endpoint.
+func applyFingerprintQueue(ctx context.Context, db *sqlx.DB, queue map[string][]int) error {
+	m := migrator{db: db}
+	return m.withTxn(ctx, func(tx *sqlx.Tx) error {
+		for endpoint, sceneIDs := range queue {
+			for _, id := range sceneIDs {
+				// scenes no longer linked to the endpoint match no row and are dropped
+				if _, err := tx.Exec("UPDATE `scene_stash_ids` SET `fingerprints_pending` = 1 WHERE `scene_id` = ? AND `endpoint` = ?", id, endpoint); err != nil {
+					return fmt.Errorf("queueing scene %d for %s: %w", id, endpoint, err)
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // takeFingerprintQueue removes taggerConfig.fingerprintQueue from ui and returns

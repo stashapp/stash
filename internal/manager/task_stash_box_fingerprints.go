@@ -10,9 +10,10 @@ import (
 	"github.com/stashapp/stash/pkg/stashbox"
 )
 
-// fingerprintSubmitChunk is how many scenes are submitted and cleared at a time,
-// so a failure only leaves the current chunk to be resubmitted.
-const fingerprintSubmitChunk = 100
+// fingerprintSubmitChunkSize is how many scenes are submitted and cleared at a time,
+// so a failure only leaves the current chunk to be resubmitted. At ~3 fingerprints
+// a scene, a chunk fills about one 1000-fingerprint stash-box batch.
+const fingerprintSubmitChunkSize = 300
 
 // stashBoxSubmitFingerprintsTask submits the fingerprints of all scenes pending
 // submission to a stash-box, and clears their pending flag.
@@ -38,14 +39,14 @@ func (t *stashBoxSubmitFingerprintsTask) Start(ctx context.Context, progress *jo
 	logger.Infof("Submitting fingerprints of %d scenes to %s", len(ids), t.endpoint)
 
 	rejected := 0
-	for start := 0; start < len(ids); start += fingerprintSubmitChunk {
+	for start := 0; start < len(ids); start += fingerprintSubmitChunkSize {
 		if job.IsCancelled(ctx) {
 			logger.Info("Stopping fingerprint submission")
 			return nil
 		}
 
-		chunk := ids[start:min(start+fingerprintSubmitChunk, len(ids))]
-		n, err := t.submitChunk(ctx, chunk)
+		chunk := ids[start:min(start+fingerprintSubmitChunkSize, len(ids))]
+		chunkRejected, err := t.submitChunk(ctx, chunk)
 		if job.IsCancelled(ctx) {
 			// cancelling aborts the request in flight; its chunk stays pending
 			logger.Info("Stopping fingerprint submission")
@@ -54,7 +55,7 @@ func (t *stashBoxSubmitFingerprintsTask) Start(ctx context.Context, progress *jo
 		if err != nil {
 			return err
 		}
-		rejected += n
+		rejected += chunkRejected
 
 		progress.AddProcessed(len(chunk))
 	}
@@ -94,10 +95,6 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, sceneI
 	}
 
 	// rejected scenes are cleared too: resubmitting them would fail again
-	for _, rej := range rejections {
-		logger.Warnf("Stash-box rejected fingerprint of scene %d: %s", rej.SceneID, rej.Error)
-	}
-
 	if err := r.WithTxn(ctx, func(ctx context.Context) error {
 		return r.Scene.ClearFingerprintSubmissions(ctx, t.endpoint, sceneIDs)
 	}); err != nil {

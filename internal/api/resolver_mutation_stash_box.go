@@ -35,12 +35,8 @@ func (r *mutationResolver) SubmitStashBoxFingerprints(ctx context.Context, input
 		return false, err
 	}
 
-	rejections, err := client.SubmitFingerprints(ctx, scenes)
-	if err != nil {
+	if _, err := client.SubmitFingerprints(ctx, scenes); err != nil {
 		return false, err
-	}
-	for _, rej := range rejections {
-		logger.Warnf("Stash-box rejected fingerprint of scene %d: %s", rej.SceneID, rej.Error)
 	}
 	return true, nil
 }

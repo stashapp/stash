@@ -356,21 +356,21 @@ func (t *stashIDTable) insertJoins(ctx context.Context, id int, v []models.Stash
 }
 
 // replaceJoins sets the stash IDs of id to v. Rows whose endpoint and stash ID are
-// unchanged are updated in place, so other columns on them (such as
-// scene_stash_ids.fingerprints_pending) are kept.
+// unchanged are updated in place, so columns the stash ID model doesn't carry
+// survive the replace.
 func (t *stashIDTable) replaceJoins(ctx context.Context, id int, v []models.StashID) error {
 	existing, err := t.get(ctx, id)
 	if err != nil {
 		return err
 	}
 
-	same := func(a, b models.StashID) bool {
+	sameStashID := func(a, b models.StashID) bool {
 		return a.Endpoint == b.Endpoint && a.StashID == b.StashID
 	}
 
 	var removed []models.StashID
 	for _, e := range existing {
-		if !slices.ContainsFunc(v, func(n models.StashID) bool { return same(e, n) }) {
+		if !slices.ContainsFunc(v, func(n models.StashID) bool { return sameStashID(e, n) }) {
 			removed = append(removed, e)
 		}
 	}
@@ -379,7 +379,7 @@ func (t *stashIDTable) replaceJoins(ctx context.Context, id int, v []models.Stas
 	}
 
 	for _, n := range v {
-		if !slices.ContainsFunc(existing, func(e models.StashID) bool { return same(e, n) }) {
+		if !slices.ContainsFunc(existing, func(e models.StashID) bool { return sameStashID(e, n) }) {
 			if _, err := t.insertJoin(ctx, id, n); err != nil {
 				return err
 			}
