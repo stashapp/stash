@@ -65,7 +65,10 @@ func TestSubmitFingerprintsBatchesAndMapsRejections(t *testing.T) {
 			}
 			results = append(results, r)
 		}
-		b, _ := json.Marshal(map[string]any{"data": map[string]any{"submitFingerprints": results}})
+		b, err := json.Marshal(map[string]any{"data": map[string]any{"submitFingerprints": results}})
+		if err != nil {
+			t.Errorf("encoding response: %v", err)
+		}
 		return string(b)
 	})
 

@@ -75,7 +75,10 @@ func accept(fingerprints []map[string]any) (int, string) {
 		}
 		results = append(results, r)
 	}
-	b, _ := json.Marshal(map[string]any{"data": map[string]any{"submitFingerprints": results}})
+	b, err := json.Marshal(map[string]any{"data": map[string]any{"submitFingerprints": results}})
+	if err != nil {
+		return http.StatusInternalServerError, err.Error()
+	}
 	return http.StatusOK, string(b)
 }
 
