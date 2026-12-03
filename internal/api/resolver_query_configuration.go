@@ -287,3 +287,14 @@ func (r *queryResolver) ValidateStashBoxCredentials(ctx context.Context, input c
 
 	return &result, nil
 }
+
+func (r *queryResolver) PendingStashBoxFingerprintCount(ctx context.Context, stashBoxEndpoint string) (ret int, err error) {
+	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
+		ret, err = r.repository.Scene.CountPendingFingerprintSubmissions(ctx, stashBoxEndpoint)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+
+	return ret, nil
+}

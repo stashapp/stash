@@ -96,8 +96,6 @@ models:
     model: github.com/stashapp/stash/internal/manager.CleanMetadataInput
   StashBoxBatchTagInput:
     model: github.com/stashapp/stash/internal/manager.StashBoxBatchTagInput
-  StashBoxFingerprintRejection:
-    model: github.com/stashapp/stash/pkg/stashbox.FingerprintRejection
   SceneStreamEndpoint:
     model: github.com/stashapp/stash/internal/manager.SceneStreamEndpoint
   ExportObjectTypeInput:

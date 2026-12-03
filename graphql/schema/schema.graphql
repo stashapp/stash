@@ -250,6 +250,8 @@ type Query {
     locale: String = "en"
   ): Directory!
   validateStashBoxCredentials(input: StashBoxInput!): StashBoxValidationResult!
+  "Number of scenes with fingerprints queued for submission to stash-box instance"
+  pendingStashBoxFingerprintCount(stash_box_endpoint: String!): Int!
 
   # System status
   systemStatus: SystemStatus!
@@ -574,11 +576,13 @@ type Mutation {
   submitStashBoxFingerprints(
     input: StashBoxFingerprintSubmissionInput!
   ): Boolean!
-    @deprecated(reason: "use submitStashBoxFingerprintsBatch")
-  "Submit fingerprints to stash-box instance. Returns the fingerprints stash-box rejected."
-  submitStashBoxFingerprintsBatch(
-    input: StashBoxFingerprintSubmissionInput!
-  ): [StashBoxFingerprintRejection!]!
+    @deprecated(
+      reason: "use queueStashBoxFingerprints and stashBoxSubmitPendingFingerprints"
+    )
+  "Queue the fingerprints of scenes for submission to stash-box instance. Scenes without a stash ID for the instance are ignored."
+  queueStashBoxFingerprints(input: StashBoxFingerprintSubmissionInput!): Boolean!
+  "Submit all fingerprints queued for submission to stash-box instance. Returns the job ID."
+  stashBoxSubmitPendingFingerprints(stash_box_endpoint: String!): ID!
 
   "Submit scene as draft to stash-box instance"
   submitStashBoxSceneDraft(input: StashBoxDraftSubmissionInput!): ID
