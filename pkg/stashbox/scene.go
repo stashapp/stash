@@ -409,13 +409,53 @@ func fileFingerprintsToInputGraphQL(fps models.Fingerprints, duration int) []*gr
 	return ret
 }
 
-// maxFingerprintBatch is the most fingerprints stash-box accepts in one submitFingerprints call.
-const maxFingerprintBatch = 1000
+// MaxFingerprintBatch is the most fingerprints stash-box accepts in one submitFingerprints call.
+const MaxFingerprintBatch = 1000
 
 // FingerprintRejection is a fingerprint of a local scene that stash-box refused.
 type FingerprintRejection struct {
 	SceneID int
 	Error   string
+}
+
+// sceneFingerprints returns the fingerprints SubmitFingerprints sends for scene:
+// those of its files with a duration, if the scene is matched to this stash-box.
+// The scene's stash IDs and files must be loaded.
+func (c Client) sceneFingerprints(scene *models.Scene) []*graphql.FingerprintBatchSubmission {
+	sceneStashID := ""
+	for _, stashID := range scene.StashIDs.List() {
+		if stashID.Endpoint == c.box.Endpoint {
+			sceneStashID = stashID.StashID
+		}
+	}
+
+	if sceneStashID == "" {
+		return nil
+	}
+
+	var ret []*graphql.FingerprintBatchSubmission
+	for _, f := range scene.Files.List() {
+		if f.Duration == 0 {
+			continue
+		}
+
+		for _, fp := range fileFingerprintsToInputGraphQL(f.Fingerprints, int(f.Duration)) {
+			ret = append(ret, &graphql.FingerprintBatchSubmission{
+				SceneID:   sceneStashID,
+				Hash:      fp.Hash,
+				Algorithm: fp.Algorithm,
+				Duration:  fp.Duration,
+			})
+		}
+	}
+
+	return ret
+}
+
+// FingerprintCount returns how many fingerprints SubmitFingerprints sends for scene.
+// The scene's stash IDs and files must be loaded.
+func (c Client) FingerprintCount(scene *models.Scene) int {
+	return len(c.sceneFingerprints(scene))
 }
 
 // SubmitFingerprints submits the file fingerprints of scenes matched to this stash-box.
@@ -428,42 +468,16 @@ func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) 
 	var localIDs []int // local scene ID of each fingerprint
 
 	for _, scene := range scenes {
-		stashIDs := scene.StashIDs.List()
-		sceneStashID := ""
-		for _, stashID := range stashIDs {
-			if stashID.Endpoint == endpoint {
-				sceneStashID = stashID.StashID
-			}
-		}
-
-		if sceneStashID == "" {
-			continue
-		}
-
-		for _, f := range scene.Files.List() {
-			duration := f.Duration
-
-			if duration == 0 {
-				continue
-			}
-
-			fps := fileFingerprintsToInputGraphQL(f.Fingerprints, int(duration))
-			for _, fp := range fps {
-				fingerprints = append(fingerprints, &graphql.FingerprintBatchSubmission{
-					SceneID:   sceneStashID,
-					Hash:      fp.Hash,
-					Algorithm: fp.Algorithm,
-					Duration:  fp.Duration,
-				})
-				localIDs = append(localIDs, scene.ID)
-			}
+		for _, fp := range c.sceneFingerprints(scene) {
+			fingerprints = append(fingerprints, fp)
+			localIDs = append(localIDs, scene.ID)
 		}
 	}
 
 	var rejections []FingerprintRejection
 
-	for start := 0; start < len(fingerprints); start += maxFingerprintBatch {
-		end := min(start+maxFingerprintBatch, len(fingerprints))
+	for start := 0; start < len(fingerprints); start += MaxFingerprintBatch {
+		end := min(start+MaxFingerprintBatch, len(fingerprints))
 		batch := fingerprints[start:end]
 
 		res, err := c.client.SubmitFingerprints(ctx, batch)

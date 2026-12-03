@@ -10,10 +10,8 @@ import (
 	"github.com/stashapp/stash/pkg/stashbox"
 )
 
-// fingerprintSubmitChunkSize is how many scenes are submitted and cleared at a time,
-// so a failure only leaves the current chunk to be resubmitted. At ~3 fingerprints
-// a scene, a chunk fills about one 1000-fingerprint stash-box batch.
-const fingerprintSubmitChunkSize = 300
+// fingerprintLoadPageSize is how many pending scenes are loaded per read transaction.
+const fingerprintLoadPageSize = 1000
 
 // stashBoxSubmitFingerprintsTask submits the fingerprints of all scenes pending
 // submission to a stash-box, and clears their pending flag.
@@ -38,35 +36,69 @@ func (t *stashBoxSubmitFingerprintsTask) Start(ctx context.Context, progress *jo
 	progress.SetTotal(len(ids))
 	logger.Infof("Submitting fingerprints of %d scenes to %s", len(ids), t.endpoint)
 
-	rejected := 0
-	for start := 0; start < len(ids); start += fingerprintSubmitChunkSize {
-		if job.IsCancelled(ctx) {
-			logger.Info("Stopping fingerprint submission")
-			return nil
-		}
-
-		chunk := ids[start:min(start+fingerprintSubmitChunkSize, len(ids))]
-		chunkRejected, err := t.submitChunk(ctx, chunk)
-		if job.IsCancelled(ctx) {
-			// cancelling aborts the request in flight; its chunk stays pending
-			logger.Info("Stopping fingerprint submission")
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		rejected += chunkRejected
-
-		progress.AddProcessed(len(chunk))
+	rejected, err := t.submit(ctx, ids, progress.AddProcessed)
+	if job.IsCancelled(ctx) {
+		// cancelling aborts the request in flight; its chunk stays pending
+		logger.Info("Stopping fingerprint submission")
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 
 	logger.Infof("Finished submitting fingerprints of %d scenes to %s, %d fingerprints rejected", len(ids), t.endpoint, rejected)
 	return nil
 }
 
-// submitChunk submits the fingerprints of sceneIDs and clears their pending flag,
-// returning the number of fingerprints rejected. On error the flags are left set.
-func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, sceneIDs []int) (int, error) {
+// submit submits the fingerprints of sceneIDs in chunks that each fill one stash-box
+// batch, clearing each chunk's pending flags once stash-box has it, and calling
+// onSubmitted with the chunk's scene count. A failed chunk stays pending and stops
+// the submission. It returns the number of fingerprints rejected.
+func (t *stashBoxSubmitFingerprintsTask) submit(ctx context.Context, sceneIDs []int, onSubmitted func(int)) (int, error) {
+	rejected := 0
+	var chunk []*models.Scene
+	chunkFingerprints := 0
+
+	flush := func() error {
+		if len(chunk) == 0 {
+			return nil
+		}
+		n, err := t.submitChunk(ctx, chunk)
+		if err != nil {
+			return err
+		}
+		rejected += n
+		onSubmitted(len(chunk))
+		chunk, chunkFingerprints = nil, 0
+		return nil
+	}
+
+	for start := 0; start < len(sceneIDs); start += fingerprintLoadPageSize {
+		if job.IsCancelled(ctx) {
+			return rejected, nil
+		}
+
+		scenes, err := t.loadScenes(ctx, sceneIDs[start:min(start+fingerprintLoadPageSize, len(sceneIDs))])
+		if err != nil {
+			return rejected, err
+		}
+
+		for _, s := range scenes {
+			n := t.client.FingerprintCount(s)
+			if chunkFingerprints+n > stashbox.MaxFingerprintBatch {
+				if err := flush(); err != nil {
+					return rejected, err
+				}
+			}
+			chunk = append(chunk, s)
+			chunkFingerprints += n
+		}
+	}
+
+	return rejected, flush()
+}
+
+func (t *stashBoxSubmitFingerprintsTask) loadScenes(ctx context.Context, sceneIDs []int) ([]*models.Scene, error) {
 	r := t.repository
 
 	var scenes []*models.Scene
@@ -86,12 +118,25 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, sceneI
 		}
 		return nil
 	}); err != nil {
-		return 0, fmt.Errorf("loading scenes: %w", err)
+		return nil, fmt.Errorf("loading scenes: %w", err)
 	}
+
+	return scenes, nil
+}
+
+// submitChunk submits the fingerprints of scenes and clears their pending flag,
+// returning the number of fingerprints rejected. On error the flags are left set.
+func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, scenes []*models.Scene) (int, error) {
+	r := t.repository
 
 	rejections, err := t.client.SubmitFingerprints(ctx, scenes)
 	if err != nil {
 		return 0, fmt.Errorf("submitting fingerprints: %w", err)
+	}
+
+	sceneIDs := make([]int, len(scenes))
+	for i, s := range scenes {
+		sceneIDs[i] = s.ID
 	}
 
 	// rejected scenes are cleared too: resubmitting them would fail again
