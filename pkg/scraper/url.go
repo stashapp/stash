@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
+	"codeberg.org/enetx/g"
+	"codeberg.org/enetx/surf"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
-	"codeberg.org/enetx/g"
-	"codeberg.org/enetx/surf"
 	jsoniter "github.com/json-iterator/go"
 	"golang.org/x/net/html/charset"
 
