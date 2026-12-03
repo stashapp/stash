@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stashapp/stash/pkg/models"
@@ -97,6 +98,39 @@ func TestSubmitFingerprintsFallsBackOnOldStashBox(t *testing.T) {
 	}
 	if singles != 6 || len(rejections) != 0 {
 		t.Errorf("singles = %d, rejections = %+v", singles, rejections)
+	}
+}
+
+func TestSubmitFingerprintsSinglyReportsRejections(t *testing.T) {
+	c := newTestClient(t, func(req gqlRequest) string {
+		if req.OperationName == "SubmitFingerprints" {
+			return `{"errors":[{"message":"Cannot query field \"submitFingerprints\" on type \"Mutation\"."}]}`
+		}
+		if strings.Contains(string(req.Variables.Input), "os-2") {
+			return `{"errors":[{"message":"scene not found"}]}`
+		}
+		return `{"data":{"submitFingerprint":true}}`
+	})
+
+	rejections, err := c.SubmitFingerprints(context.Background(), testScenes(3, c.box.Endpoint))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rejections) != 1 || rejections[0].SceneID != 2 || rejections[0].Error != "scene not found" {
+		t.Errorf("rejections = %+v", rejections)
+	}
+}
+
+func TestSubmitFingerprintsSinglyAllFailingIsAnError(t *testing.T) {
+	c := newTestClient(t, func(req gqlRequest) string {
+		if req.OperationName == "SubmitFingerprints" {
+			return `{"errors":[{"message":"Cannot query field \"submitFingerprints\" on type \"Mutation\"."}]}`
+		}
+		return `{"errors":[{"message":"Not authorized"}]}`
+	})
+
+	if _, err := c.SubmitFingerprints(context.Background(), testScenes(2, c.box.Endpoint)); err == nil {
+		t.Error("expected error")
 	}
 }
 
