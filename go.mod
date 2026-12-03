@@ -3,6 +3,8 @@ module github.com/stashapp/stash
 go 1.27.0
 
 require (
+	codeberg.org/enetx/g v1.1.3
+	codeberg.org/enetx/surf v1.0.269
 	github.com/99designs/gqlgen v0.17.73
 	github.com/WithoutPants/sortorder v0.0.0-20230616003020-921c9ef69552
 	github.com/Yamashou/gqlgenc v0.32.1
@@ -15,8 +17,6 @@ require (
 	github.com/disintegration/imaging v1.6.2
 	github.com/dop251/goja v0.0.0-20231027120936-b396bb4c349d
 	github.com/doug-martin/goqu/v9 v9.18.0
-	github.com/enetx/g v1.1.1
-	github.com/enetx/surf v1.0.256
 	github.com/feederbox826/gosx-notifier v0.2.2
 	github.com/go-chi/chi/v5 v5.4.0
 	github.com/go-chi/cors v1.2.1
@@ -71,8 +71,11 @@ require (
 )
 
 require (
+	codeberg.org/enetx/http v1.0.58 // indirect
+	codeberg.org/enetx/quic-go v1.0.51-0.20261122155547-c08e9c29c1a8 // indirect
+	codeberg.org/enetx/utls v1.0.13-0.20261119185206-b8f08b3290be // indirect
 	github.com/agnivade/levenshtein v1.2.1 // indirect
-	github.com/andybalholm/brotli v1.2.8 // indirect
+	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/antchfx/xpath v1.3.6 // indirect
 	github.com/asticode/go-astikit v0.20.0 // indirect
 	github.com/asticode/go-astits v1.8.0 // indirect
@@ -80,9 +83,6 @@ require (
 	github.com/coder/websocket v1.8.12 // indirect
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
 	github.com/dlclark/regexp2 v1.7.0 // indirect
-	github.com/enetx/http v1.0.49 // indirect
-	github.com/enetx/quic-go v1.0.40 // indirect
-	github.com/enetx/utls v1.0.10 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/go-json-experiment/json v0.0.0-20250725192818-e39067aee2d2 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
@@ -97,7 +97,7 @@ require (
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/hashicorp/hcl v1.0.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/klauspost/compress v1.20.3 // indirect
+	github.com/klauspost/compress v1.20.4 // indirect
 	github.com/knadh/koanf/maps v0.1.2 // indirect
 	github.com/magiconair/properties v1.8.7 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect

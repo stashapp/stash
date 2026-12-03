@@ -19,8 +19,8 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
-	"github.com/enetx/g"
-	"github.com/enetx/surf"
+	"codeberg.org/enetx/g"
+	"codeberg.org/enetx/surf"
 	jsoniter "github.com/json-iterator/go"
 	"golang.org/x/net/html/charset"
 
