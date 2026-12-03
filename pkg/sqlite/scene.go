@@ -1487,6 +1487,63 @@ func (qb *SceneStore) GetStashIDs(ctx context.Context, sceneID int) ([]models.St
 	return sceneRepository.stashIDs.get(ctx, sceneID)
 }
 
+func (qb *SceneStore) setFingerprintsPending(ctx context.Context, endpoint string, sceneIDs []int, pending bool) error {
+	if len(sceneIDs) == 0 {
+		return nil
+	}
+	t := scenesStashIDsJoinTable
+	q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": pending}).Where(
+		t.Col("endpoint").Eq(endpoint),
+		t.Col(sceneIDColumn).In(sceneIDs),
+	)
+	if _, err := exec(ctx, q); err != nil {
+		return fmt.Errorf("setting fingerprints pending: %w", err)
+	}
+	return nil
+}
+
+// QueueFingerprintSubmissions marks the fingerprints of sceneIDs as pending
+// submission to endpoint. Scenes without a stash ID for endpoint are ignored.
+func (qb *SceneStore) QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
+	return qb.setFingerprintsPending(ctx, endpoint, sceneIDs, true)
+}
+
+// ClearFingerprintSubmissions marks the fingerprints of sceneIDs as no longer pending submission to endpoint.
+func (qb *SceneStore) ClearFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
+	return qb.setFingerprintsPending(ctx, endpoint, sceneIDs, false)
+}
+
+func (qb *SceneStore) pendingFingerprintsQuery(endpoint string) *goqu.SelectDataset {
+	t := scenesStashIDsJoinTable
+	return dialect.From(t).Where(
+		t.Col("endpoint").Eq(endpoint),
+		t.Col("fingerprints_pending").Eq(true),
+	)
+}
+
+// FindPendingFingerprintSubmissions returns the IDs of scenes with fingerprints pending submission to endpoint.
+func (qb *SceneStore) FindPendingFingerprintSubmissions(ctx context.Context, endpoint string) ([]int, error) {
+	q := qb.pendingFingerprintsQuery(endpoint).Select(scenesStashIDsJoinTable.Col(sceneIDColumn)).Order(scenesStashIDsJoinTable.Col(sceneIDColumn).Asc())
+	const single = false
+	var ret []int
+	if err := queryFunc(ctx, q, single, func(rows *sqlx.Rows) error {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ret = append(ret, id)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("finding pending fingerprint submissions: %w", err)
+	}
+	return ret, nil
+}
+
+// CountPendingFingerprintSubmissions returns the number of scenes with fingerprints pending submission to endpoint.
+func (qb *SceneStore) CountPendingFingerprintSubmissions(ctx context.Context, endpoint string) (int, error) {
+	return count(ctx, qb.pendingFingerprintsQuery(endpoint).Select(goqu.COUNT("*")))
+}
+
 func (qb *SceneStore) FindDuplicates(ctx context.Context, distance int, durationDiff float64, filter *models.SceneFilterType) ([][]*models.Scene, error) {
 	var dupeIds [][]int
 
