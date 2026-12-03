@@ -6,11 +6,56 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/stashapp/stash/pkg/models"
+	"github.com/stretchr/testify/assert"
 )
+
+var md5OshashPhash = models.Fingerprints{
+	{Type: models.FingerprintTypeMD5, Fingerprint: "md5hash"},
+	{Type: models.FingerprintTypeOshash, Fingerprint: "oshash"},
+	{Type: models.FingerprintTypePhash, Fingerprint: int64(1234)},
+}
+
+func TestSubmitFingerprintsSkipsMD5(t *testing.T) {
+	var submitted []string
+	c := newTestClient(t, func(req gqlRequest) string {
+		var input []map[string]any
+		if err := json.Unmarshal(req.Variables.Input, &input); err != nil {
+			t.Errorf("decoding request: %v", err)
+		}
+		for _, fp := range input {
+			submitted = append(submitted, fmt.Sprint(fp["algorithm"]))
+		}
+		return `{"data":{"submitFingerprints":[]}}`
+	})
+
+	scene := &models.Scene{
+		StashIDs: models.NewRelatedStashIDs([]models.StashID{{Endpoint: c.box.Endpoint, StashID: "scene-id"}}),
+		Files: models.NewRelatedVideoFiles([]*models.VideoFile{{
+			BaseFile: &models.BaseFile{Fingerprints: md5OshashPhash},
+			Duration: 60,
+		}}),
+	}
+
+	if _, err := c.SubmitFingerprints(context.Background(), []*models.Scene{scene}); err != nil {
+		t.Fatalf("SubmitFingerprints: %v", err)
+	}
+
+	sort.Strings(submitted)
+	assert.Equal(t, []string{"OSHASH", "PHASH"}, submitted)
+}
+
+func TestFingerprintQuerySkipsMD5(t *testing.T) {
+	var algorithms []string
+	for _, fp := range convertFingerprints(md5OshashPhash) {
+		algorithms = append(algorithms, fp.Algorithm.String())
+	}
+	assert.Equal(t, []string{"OSHASH", "PHASH"}, algorithms)
+}
 
 type gqlRequest struct {
 	OperationName string `json:"operationName"`
@@ -28,8 +73,8 @@ func testScenes(n int, endpoint string) []*models.Scene {
 			Files: models.NewRelatedVideoFiles([]*models.VideoFile{{
 				Duration: 60,
 				BaseFile: &models.BaseFile{Fingerprints: models.Fingerprints{
-					{Type: models.FingerprintTypeMD5, Fingerprint: fmt.Sprintf("md5-%d", i)},
 					{Type: models.FingerprintTypeOshash, Fingerprint: fmt.Sprintf("os-%d", i)},
+					{Type: models.FingerprintTypePhash, Fingerprint: int64(i)},
 				}},
 			}}),
 		})
