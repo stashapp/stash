@@ -50,10 +50,8 @@ func (t *stashBoxSubmitFingerprintsTask) Start(ctx context.Context, progress *jo
 	return nil
 }
 
-// submit submits the fingerprints of sceneIDs in chunks that each fill one stash-box
-// batch, clearing each chunk's pending flags once stash-box has it, and calling
-// onSubmitted with the chunk's scene count. A failed chunk stays pending and stops
-// the submission. It returns the number of fingerprints rejected.
+// submit submits sceneIDs in chunks of one stash-box batch, calling onSubmitted with
+// each chunk's scene count. A failed chunk stays pending and stops the submission.
 func (t *stashBoxSubmitFingerprintsTask) submit(ctx context.Context, sceneIDs []int, onSubmitted func(int)) (int, error) {
 	rejected := 0
 	var chunk []*models.Scene

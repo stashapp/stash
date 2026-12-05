@@ -415,8 +415,7 @@ type FingerprintRejection struct {
 	Error   string
 }
 
-// sceneFingerprints returns the fingerprints SubmitFingerprints sends for scene:
-// those of its files with a duration, if the scene is matched to this stash-box.
+// sceneFingerprints returns the fingerprints of scene's files to submit.
 // The scene's stash IDs and files must be loaded.
 func (c Client) sceneFingerprints(scene *models.Scene) []*graphql.FingerprintBatchSubmission {
 	sceneStashID := ""
@@ -455,9 +454,8 @@ func (c Client) FingerprintCount(scene *models.Scene) int {
 	return len(c.sceneFingerprints(scene))
 }
 
-// SubmitFingerprints submits the file fingerprints of scenes matched to this stash-box.
-// It returns the fingerprints stash-box rejected individually. A returned error means
-// the submission itself failed and its outcome is unknown.
+// SubmitFingerprints submits the file fingerprints of scenes matched to this stash-box,
+// returning those it rejected. On error the outcome is unknown.
 func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) ([]FingerprintRejection, error) {
 	endpoint := c.box.Endpoint
 
