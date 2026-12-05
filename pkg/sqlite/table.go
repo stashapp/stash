@@ -327,15 +327,18 @@ func (t *stashIDTable) get(ctx context.Context, id int) ([]models.StashID, error
 
 var epochTime = time.Unix(0, 0).UTC()
 
-func (t *stashIDTable) insertJoin(ctx context.Context, id int, v models.StashID) (sql.Result, error) {
+func stashIDUpdatedAt(v models.StashID) time.Time {
 	// #5563 - it's possible that zero-value updated at timestamps are provided via import
 	// replace them with the epoch time
 	if v.UpdatedAt.IsZero() {
-		v.UpdatedAt = epochTime
+		return epochTime
 	}
+	return v.UpdatedAt
+}
 
+func (t *stashIDTable) insertJoin(ctx context.Context, id int, v models.StashID) (sql.Result, error) {
 	var q = dialect.Insert(t.table.table).Cols(t.idColumn.GetCol(), "endpoint", "stash_id", "updated_at").Vals(
-		goqu.Vals{id, v.Endpoint, v.StashID, v.UpdatedAt},
+		goqu.Vals{id, v.Endpoint, v.StashID, stashIDUpdatedAt(v)},
 	)
 	ret, err := exec(ctx, q)
 	if err != nil {
@@ -386,11 +389,7 @@ func (t *stashIDTable) replaceJoins(ctx context.Context, id int, v []models.Stas
 			continue
 		}
 
-		updatedAt := n.UpdatedAt
-		if updatedAt.IsZero() {
-			updatedAt = epochTime
-		}
-		q := dialect.Update(t.table.table).Set(goqu.Record{"updated_at": updatedAt}).Where(
+		q := dialect.Update(t.table.table).Set(goqu.Record{"updated_at": stashIDUpdatedAt(n)}).Where(
 			t.idColumn.Eq(id),
 			t.table.table.Col("endpoint").Eq(n.Endpoint),
 			t.table.table.Col("stash_id").Eq(n.StashID),
