@@ -125,7 +125,7 @@ func TestSubmitFingerprintsBatchesAndMapsRejections(t *testing.T) {
 	if fmt.Sprint(batchSizes) != "[1000 200]" {
 		t.Errorf("batch sizes = %v, want [1000 200]", batchSizes)
 	}
-	if len(rejections) != 1 || rejections[0].SceneID != 7 || rejections[0].Error != "scene not found" {
+	if len(rejections) != 1 || rejections[0].SceneID != 7 || rejections[0].Error != "scene not found" || rejections[0].Retry {
 		t.Errorf("rejections = %+v", rejections)
 	}
 }
@@ -164,7 +164,7 @@ func TestSubmitFingerprintsSinglyReportsRejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rejections) != 1 || rejections[0].SceneID != 2 || rejections[0].Error != "scene not found" {
+	if len(rejections) != 1 || rejections[0].SceneID != 2 || rejections[0].Error != "scene not found" || !rejections[0].Retry {
 		t.Errorf("rejections = %+v", rejections)
 	}
 }

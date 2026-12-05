@@ -17,15 +17,30 @@ import (
 
 // newFingerprintTask returns a task against a fake stash-box answering with respond,
 // and a database of nScenes scenes with an oshash and a phash each.
+// A single submission reaches respond as one fingerprint with "single" set.
 func newFingerprintTask(t *testing.T, nScenes int, respond func(fingerprints []map[string]any) (int, string)) (*stashBoxSubmitFingerprintsTask, *mocks.Database, []int) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Variables struct {
-				Input []map[string]any `json:"input"`
+			OperationName string `json:"operationName"`
+			Variables     struct {
+				Input json.RawMessage `json:"input"`
 			} `json:"variables"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		status, body := respond(req.Variables.Input)
+		var fps []map[string]any
+		if req.OperationName == "SubmitFingerprints" {
+			_ = json.Unmarshal(req.Variables.Input, &fps)
+		} else {
+			var single struct {
+				SceneID     string `json:"scene_id"`
+				Fingerprint struct {
+					Hash string `json:"hash"`
+				} `json:"fingerprint"`
+			}
+			_ = json.Unmarshal(req.Variables.Input, &single)
+			fps = []map[string]any{{"hash": single.Fingerprint.Hash, "scene_id": single.SceneID, "single": true}}
+		}
+		status, body := respond(fps)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
@@ -115,4 +130,26 @@ func TestSubmitKeepsPendingOnFailure(t *testing.T) {
 	assert.Error(t, err)
 	assert.False(t, called)
 	db.Scene.AssertNotCalled(t, "ClearFingerprintSubmissions", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestSubmitKeepsSinglyRejectedPending(t *testing.T) {
+	task, db, ids := newFingerprintTask(t, 3, func(fps []map[string]any) (int, string) {
+		if fps[0]["single"] == nil {
+			return http.StatusUnprocessableEntity, `{"errors":[{"message":"Cannot query field \"submitFingerprints\" on type \"Mutation\"."}]}`
+		}
+		if fps[0]["hash"] == "os-2" {
+			return http.StatusOK, `{"errors":[{"message":"rate limited"}]}`
+		}
+		return http.StatusOK, `{"data":{"submitFingerprint":true}}`
+	})
+
+	var cleared []int
+	db.Scene.On("ClearFingerprintSubmissions", mock.Anything, task.endpoint, mock.Anything).Run(func(args mock.Arguments) {
+		cleared = args.Get(2).([]int)
+	}).Return(nil)
+
+	rejected, err := task.submit(context.Background(), ids, func(int) {})
+	assert.NoError(t, err)
+	assert.Equal(t, 1, rejected)
+	assert.Equal(t, []int{1, 3}, cleared, "scene with a failed single submission stays pending")
 }

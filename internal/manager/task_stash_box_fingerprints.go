@@ -132,9 +132,18 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, scenes
 		return 0, fmt.Errorf("submitting fingerprints: %w", err)
 	}
 
-	sceneIDs := make([]int, len(scenes))
-	for i, s := range scenes {
-		sceneIDs[i] = s.ID
+	retry := make(map[int]bool)
+	for _, rej := range rejections {
+		if rej.Retry {
+			retry[rej.SceneID] = true
+		}
+	}
+
+	var sceneIDs []int
+	for _, s := range scenes {
+		if !retry[s.ID] {
+			sceneIDs = append(sceneIDs, s.ID)
+		}
 	}
 
 	// rejected scenes are cleared too: resubmitting them would fail again

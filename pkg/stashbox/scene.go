@@ -410,9 +410,11 @@ func fileFingerprintsToInputGraphQL(fps models.Fingerprints, duration int) []*gr
 const MaxFingerprintBatch = 1000
 
 // FingerprintRejection is a fingerprint of a local scene that stash-box refused.
+// Retry is set when the refusal may be temporary.
 type FingerprintRejection struct {
 	SceneID int
 	Error   string
+	Retry   bool
 }
 
 // sceneFingerprints returns the fingerprints of scene's files to submit.
@@ -531,7 +533,6 @@ func isBatchSubmitUnsupported(err error) bool {
 
 // submitFingerprintsSingly submits fingerprints one at a time, for stash-boxes
 // without submitFingerprints. localIDs holds the local scene ID of each fingerprint.
-// A GraphQL error on a fingerprint is a rejection; other errors abort.
 func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*graphql.FingerprintBatchSubmission, localIDs []int) ([]FingerprintRejection, error) {
 	var rejections []FingerprintRejection
 	var firstErr error
@@ -556,7 +557,8 @@ func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*gr
 		if firstErr == nil {
 			firstErr = err
 		}
-		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: gqlErrs[0].Message})
+		// errors here can't be told apart from temporary failures, so keep them for retry
+		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: gqlErrs[0].Message, Retry: true})
 	}
 
 	// every fingerprint failing points at the stash-box (e.g. not authorised), not the fingerprints
