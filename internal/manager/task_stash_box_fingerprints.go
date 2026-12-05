@@ -157,12 +157,27 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, scenes
 }
 
 // SubmitStashBoxPendingFingerprints starts a job submitting all fingerprints pending submission to box.
+// If one is already queued or running for box, its ID is returned instead.
 func (s *Manager) SubmitStashBoxPendingFingerprints(ctx context.Context, box *models.StashBox) int {
+	s.fingerprintJobsMutex.Lock()
+	defer s.fingerprintJobsMutex.Unlock()
+
+	if id, ok := s.fingerprintJobs[box.Endpoint]; ok {
+		if j := s.JobManager.GetJob(id); j != nil && (j.Status == job.StatusReady || j.Status == job.StatusRunning) {
+			return id
+		}
+	}
+
 	task := &stashBoxSubmitFingerprintsTask{
 		repository: s.Repository,
 		client:     stashbox.NewClient(*box, stashbox.ExcludeTagPatterns(s.Config.GetScraperExcludeTagPatterns())),
 		endpoint:   box.Endpoint,
 	}
 
-	return s.JobManager.Add(ctx, "Submitting fingerprints to stash-box...", job.MakeJobExec(task.Start))
+	id := s.JobManager.Add(ctx, "Submitting fingerprints to stash-box...", job.MakeJobExec(task.Start))
+	if s.fingerprintJobs == nil {
+		s.fingerprintJobs = make(map[string]int)
+	}
+	s.fingerprintJobs[box.Endpoint] = id
+	return id
 }

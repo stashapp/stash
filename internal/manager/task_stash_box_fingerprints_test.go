@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stashapp/stash/internal/manager/config"
+	"github.com/stashapp/stash/pkg/job"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/models/mocks"
 	"github.com/stashapp/stash/pkg/stashbox"
@@ -152,4 +154,19 @@ func TestSubmitKeepsSinglyRejectedPending(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 1, rejected)
 	assert.Equal(t, []int{1, 3}, cleared, "scene with a failed single submission stays pending")
+}
+
+func TestSubmitStashBoxPendingFingerprintsReusesActiveJob(t *testing.T) {
+	db := mocks.NewDatabase()
+	release := make(chan struct{})
+	db.Scene.On("FindPendingFingerprintSubmissions", mock.Anything, mock.Anything).Run(func(mock.Arguments) { <-release }).Return([]int{}, nil)
+
+	s := &Manager{JobManager: job.NewManager(), Config: config.InitializeEmpty(), Repository: db.Repository()}
+	t.Cleanup(s.JobManager.Stop)
+	t.Cleanup(func() { close(release) })
+
+	a := &models.StashBox{Endpoint: "a"}
+	id := s.SubmitStashBoxPendingFingerprints(context.Background(), a)
+	assert.Equal(t, id, s.SubmitStashBoxPendingFingerprints(context.Background(), a))
+	assert.NotEqual(t, id, s.SubmitStashBoxPendingFingerprints(context.Background(), &models.StashBox{Endpoint: "b"}))
 }
