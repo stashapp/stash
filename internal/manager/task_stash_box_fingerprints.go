@@ -156,8 +156,8 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, scenes
 	return len(rejections), nil
 }
 
-// StashBoxSubmitPendingFingerprints starts a job submitting all fingerprints pending submission to box.
-func (s *Manager) StashBoxSubmitPendingFingerprints(ctx context.Context, box *models.StashBox) int {
+// SubmitStashBoxPendingFingerprints starts a job submitting all fingerprints pending submission to box.
+func (s *Manager) SubmitStashBoxPendingFingerprints(ctx context.Context, box *models.StashBox) int {
 	task := &stashBoxSubmitFingerprintsTask{
 		repository: s.Repository,
 		client:     stashbox.NewClient(*box, stashbox.ExcludeTagPatterns(s.Config.GetScraperExcludeTagPatterns())),

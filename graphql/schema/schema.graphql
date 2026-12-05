@@ -577,12 +577,12 @@ type Mutation {
     input: StashBoxFingerprintSubmissionInput!
   ): Boolean!
     @deprecated(
-      reason: "use queueStashBoxFingerprints and stashBoxSubmitPendingFingerprints"
+      reason: "use queueStashBoxFingerprints and submitStashBoxPendingFingerprints"
     )
   "Queue the fingerprints of scenes for submission to stash-box instance. Scenes without a stash ID for the instance are ignored."
   queueStashBoxFingerprints(input: StashBoxFingerprintSubmissionInput!): Boolean!
   "Submit all fingerprints queued for submission to stash-box instance. Returns the job ID."
-  stashBoxSubmitPendingFingerprints(stash_box_endpoint: String!): ID!
+  submitStashBoxPendingFingerprints(stash_box_endpoint: String!): ID!
 
   "Submit scene as draft to stash-box instance"
   submitStashBoxSceneDraft(input: StashBoxDraftSubmissionInput!): ID

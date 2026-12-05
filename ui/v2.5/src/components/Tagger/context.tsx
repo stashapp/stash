@@ -240,7 +240,7 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
   const [queueFingerprintsMutation] =
     GQL.useQueueStashBoxFingerprintsMutation();
   const [submitFingerprintsMutation] =
-    GQL.useStashBoxSubmitPendingFingerprintsMutation();
+    GQL.useSubmitStashBoxPendingFingerprintsMutation();
 
   async function submitFingerprints() {
     if (!fingerprintEndpoint) return;
@@ -249,7 +249,7 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
       const result = await submitFingerprintsMutation({
         variables: { stash_box_endpoint: fingerprintEndpoint },
       });
-      setFingerprintJobID(result.data?.stashBoxSubmitPendingFingerprints);
+      setFingerprintJobID(result.data?.submitStashBoxPendingFingerprints);
     } catch (err) {
       Toast.error(err);
     }

@@ -61,13 +61,13 @@ func (r *mutationResolver) QueueStashBoxFingerprints(ctx context.Context, input 
 	return true, nil
 }
 
-func (r *mutationResolver) StashBoxSubmitPendingFingerprints(ctx context.Context, stashBoxEndpoint string) (string, error) {
+func (r *mutationResolver) SubmitStashBoxPendingFingerprints(ctx context.Context, stashBoxEndpoint string) (string, error) {
 	b, err := resolveStashBox(nil, &stashBoxEndpoint)
 	if err != nil {
 		return "", err
 	}
 
-	jobID := manager.GetInstance().StashBoxSubmitPendingFingerprints(ctx, b)
+	jobID := manager.GetInstance().SubmitStashBoxPendingFingerprints(ctx, b)
 	return strconv.Itoa(jobID), nil
 }
 

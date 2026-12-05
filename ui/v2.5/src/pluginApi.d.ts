@@ -222,7 +222,6 @@ declare namespace PluginApi {
     const SortDirectionEnum: { [key: string]: any };
     const StashBoxBatchPerformerTagDocument: { [key: string]: any };
     const StashBoxBatchStudioTagDocument: { [key: string]: any };
-    const StashBoxSubmitPendingFingerprintsDocument: { [key: string]: any };
     const StatsDocument: { [key: string]: any };
     const StopAllJobsDocument: { [key: string]: any };
     const StopJobDocument: { [key: string]: any };
@@ -233,6 +232,7 @@ declare namespace PluginApi {
     const StudioUpdateDocument: { [key: string]: any };
     const StudiosDestroyDocument: { [key: string]: any };
     const SubmitStashBoxFingerprintsDocument: { [key: string]: any };
+    const SubmitStashBoxPendingFingerprintsDocument: { [key: string]: any };
     const SubmitStashBoxPerformerDraftDocument: { [key: string]: any };
     const SubmitStashBoxSceneDraftDocument: { [key: string]: any };
     const SystemStatusDocument: { [key: string]: any };
@@ -587,7 +587,6 @@ declare namespace PluginApi {
     function useSetupMutation(...args: any[]): any;
     function useStashBoxBatchPerformerTagMutation(...args: any[]): any;
     function useStashBoxBatchStudioTagMutation(...args: any[]): any;
-    function useStashBoxSubmitPendingFingerprintsMutation(...args: any[]): any;
     function useStatsLazyQuery(...args: any[]): any;
     function useStatsQuery(...args: any[]): any;
     function useStatsSuspenseQuery(...args: any[]): any;
@@ -598,6 +597,7 @@ declare namespace PluginApi {
     function useStudioUpdateMutation(...args: any[]): any;
     function useStudiosDestroyMutation(...args: any[]): any;
     function useSubmitStashBoxFingerprintsMutation(...args: any[]): any;
+    function useSubmitStashBoxPendingFingerprintsMutation(...args: any[]): any;
     function useSubmitStashBoxPerformerDraftMutation(...args: any[]): any;
     function useSubmitStashBoxSceneDraftMutation(...args: any[]): any;
     function useSystemStatusLazyQuery(...args: any[]): any;
