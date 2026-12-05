@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -59,12 +60,22 @@ func applyFingerprintQueue(ctx context.Context, db *sqlx.DB, queue map[string][]
 	m := migrator{db: db}
 	return m.withTxn(ctx, func(tx *sqlx.Tx) error {
 		for endpoint, sceneIDs := range queue {
+			slices.Sort(sceneIDs)
+			sceneIDs = slices.Compact(sceneIDs)
+			queued := int64(0)
 			for _, id := range sceneIDs {
 				// scenes no longer linked to the endpoint match no row and are dropped
-				if _, err := tx.Exec("UPDATE `scene_stash_ids` SET `fingerprints_pending` = 1 WHERE `scene_id` = ? AND `endpoint` = ?", id, endpoint); err != nil {
+				res, err := tx.Exec("UPDATE `scene_stash_ids` SET `fingerprints_pending` = 1 WHERE `scene_id` = ? AND `endpoint` = ?", id, endpoint)
+				if err != nil {
 					return fmt.Errorf("queueing scene %d for %s: %w", id, endpoint, err)
 				}
+				n, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				queued += n
 			}
+			logger.Infof("Moved %d queued fingerprint submissions for %s to the database, dropped %d no longer matched", queued, endpoint, int64(len(sceneIDs))-queued)
 		}
 		return nil
 	})
@@ -87,6 +98,7 @@ func takeFingerprintQueue(ui map[string]interface{}) (queue map[string][]int, ok
 	for endpoint, ids := range cast.ToStringMap(raw) {
 		for _, v := range cast.ToSlice(ids) {
 			id, err := strconv.Atoi(cast.ToString(v))
+			// ids are only non-numeric if the config was hand-edited; not worth failing the migration
 			if err != nil {
 				logger.Warnf("Dropping invalid queued fingerprint scene id %v", v)
 				continue
