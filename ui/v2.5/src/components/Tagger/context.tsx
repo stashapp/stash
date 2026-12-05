@@ -23,6 +23,7 @@ import { ITaggerSource, SCRAPER_PREFIX, STASH_BOX_PREFIX } from "./constants";
 import { errorToString } from "src/utils";
 import { mergeStudioStashIDs } from "./utils";
 import { useTaggerConfig } from "./config";
+import { useMonitorJob } from "src/utils/job";
 
 export interface ITaggerContextState {
   config: ITaggerConfig;
@@ -66,7 +67,8 @@ export interface ITaggerContextState {
     scene: IScrapedScene
   ) => Promise<void>;
   submitFingerprints: () => Promise<void>;
-  pendingFingerprints: string[];
+  pendingFingerprintCount: number;
+  submittingFingerprints: boolean;
   saveScene: (
     sceneCreateInput: GQL.SceneUpdateInput,
     queueFingerprint: boolean
@@ -100,7 +102,8 @@ export const TaggerStateContext = React.createContext<ITaggerContextState>({
   updateTag: dummyFn,
   resolveScene: dummyFn,
   submitFingerprints: dummyFn,
-  pendingFingerprints: [],
+  pendingFingerprintCount: 0,
+  submittingFingerprints: false,
   saveScene: dummyFn,
 });
 
@@ -218,64 +221,52 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
     }
   }, [currentSource, config, setConfig]);
 
-  function getPendingFingerprints() {
-    const endpoint = currentSource?.sourceInput.stash_box_endpoint;
-    if (!config || !endpoint) return [];
+  const fingerprintEndpoint = currentSource?.sourceInput.stash_box_endpoint;
 
-    return config.fingerprintQueue[endpoint] ?? [];
-  }
-
-  function clearSubmissionQueue() {
-    const endpoint = currentSource?.sourceInput.stash_box_endpoint;
-    if (!config || !endpoint) return;
-
-    setConfig({
-      ...config,
-      fingerprintQueue: {
-        ...config.fingerprintQueue,
-        [endpoint]: [],
-      },
+  const { data: pendingFingerprintData, refetch: refetchPendingFingerprints } =
+    GQL.usePendingStashBoxFingerprintCountQuery({
+      variables: { stash_box_endpoint: fingerprintEndpoint ?? "" },
+      skip: !fingerprintEndpoint,
+      fetchPolicy: "network-only",
     });
-  }
 
+  const [fingerprintJobID, setFingerprintJobID] = useState<string>();
+  useMonitorJob(fingerprintJobID, (job) => {
+    setFingerprintJobID(undefined);
+    if (job?.error) Toast.error(job.error);
+    if (fingerprintEndpoint) refetchPendingFingerprints();
+  });
+
+  const [queueFingerprintsMutation] =
+    GQL.useQueueStashBoxFingerprintsMutation();
   const [submitFingerprintsMutation] =
-    GQL.useSubmitStashBoxFingerprintsMutation();
+    GQL.useStashBoxSubmitPendingFingerprintsMutation();
 
   async function submitFingerprints() {
-    const endpoint = currentSource?.sourceInput.stash_box_endpoint;
-
-    if (!config || !endpoint) return;
+    if (!fingerprintEndpoint) return;
 
     try {
-      setLoading(true);
-      await submitFingerprintsMutation({
-        variables: {
-          input: {
-            stash_box_endpoint: endpoint,
-            scene_ids: config.fingerprintQueue[endpoint],
-          },
-        },
+      const result = await submitFingerprintsMutation({
+        variables: { stash_box_endpoint: fingerprintEndpoint },
       });
-
-      clearSubmissionQueue();
+      setFingerprintJobID(result.data?.stashBoxSubmitPendingFingerprints);
     } catch (err) {
       Toast.error(err);
-    } finally {
-      setLoading(false);
     }
   }
 
-  function queueFingerprintSubmission(sceneId: string) {
-    const endpoint = currentSource?.sourceInput.stash_box_endpoint;
-    if (!config || !endpoint) return;
+  async function queueFingerprintSubmission(sceneId: string) {
+    if (!fingerprintEndpoint) return;
 
-    setConfig({
-      ...config,
-      fingerprintQueue: {
-        ...config.fingerprintQueue,
-        [endpoint]: [...(config.fingerprintQueue[endpoint] ?? []), sceneId],
+    await queueFingerprintsMutation({
+      variables: {
+        input: {
+          stash_box_endpoint: fingerprintEndpoint,
+          scene_ids: [sceneId],
+        },
       },
     });
+    refetchPendingFingerprints();
   }
 
   function clearSearchResults(sceneID: string) {
@@ -502,7 +493,7 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
       });
 
       if (queueFingerprint) {
-        queueFingerprintSubmission(sceneCreateInput.id);
+        await queueFingerprintSubmission(sceneCreateInput.id);
       }
       clearSearchResults(sceneCreateInput.id);
     } catch (err) {
@@ -936,7 +927,9 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
         resolveScene,
         saveScene,
         submitFingerprints,
-        pendingFingerprints: getPendingFingerprints(),
+        pendingFingerprintCount:
+          pendingFingerprintData?.pendingStashBoxFingerprintCount ?? 0,
+        submittingFingerprints: !!fingerprintJobID,
       }}
     >
       {children}

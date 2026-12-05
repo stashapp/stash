@@ -114,6 +114,9 @@ type SceneReader interface {
 	PlayDuration(ctx context.Context) (float64, error)
 	GetCover(ctx context.Context, sceneID int) ([]byte, error)
 	HasCover(ctx context.Context, sceneID int) (bool, error)
+
+	FindPendingFingerprintSubmissions(ctx context.Context, endpoint string) ([]int, error)
+	CountPendingFingerprintSubmissions(ctx context.Context, endpoint string) (int, error)
 }
 
 type OHistoryWriter interface {
@@ -143,6 +146,9 @@ type SceneWriter interface {
 	SaveActivity(ctx context.Context, sceneID int, resumeTime *float64, playDuration *float64) (bool, error)
 	ResetActivity(ctx context.Context, sceneID int, resetResume bool, resetDuration bool) (bool, error)
 	CustomFieldsWriter
+
+	QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error
+	ClearFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error
 }
 
 // SceneReaderWriter provides all scene methods.

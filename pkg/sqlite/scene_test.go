@@ -5776,3 +5776,78 @@ func TestSceneQueryPerformerAgeUsesProductionDate(t *testing.T) {
 		assert.Less(withIdx, withoutIdx)
 	})
 }
+
+func TestSceneFingerprintSubmissionQueue(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		qb := db.Scene
+		const ep1, ep2 = "fpq-endpoint-1", "fpq-endpoint-2"
+
+		scene := &models.Scene{Title: "TestSceneFingerprintSubmissionQueue"}
+		if err := qb.Create(ctx, scene, nil); err != nil {
+			t.Fatalf("creating scene: %v", err)
+		}
+
+		setStashIDs := func(ids ...models.StashID) {
+			scene.StashIDs = models.NewRelatedStashIDs(ids)
+			if err := qb.Update(ctx, scene); err != nil {
+				t.Fatalf("updating scene: %v", err)
+			}
+		}
+		countPending := func(endpoint string) int {
+			n, err := qb.CountPendingFingerprintSubmissions(ctx, endpoint)
+			if err != nil {
+				t.Fatalf("counting pending: %v", err)
+			}
+			return n
+		}
+
+		a := models.StashID{Endpoint: ep1, StashID: "a", UpdatedAt: epochTime}
+		b := models.StashID{Endpoint: ep2, StashID: "b", UpdatedAt: epochTime}
+		setStashIDs(a, b)
+
+		// queueing a scene without a stash ID for the endpoint does nothing
+		if err := qb.QueueFingerprintSubmissions(ctx, "fpq-unlinked", []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 0, countPending("fpq-unlinked"))
+
+		if err := qb.QueueFingerprintSubmissions(ctx, ep1, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := qb.QueueFingerprintSubmissions(ctx, ep2, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 1, countPending(ep2))
+
+		// re-saving unchanged stash IDs keeps the flag
+		a.UpdatedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		setStashIDs(a, b)
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 1, countPending(ep2))
+
+		// changing the stash ID for an endpoint resets its flag only
+		setStashIDs(a, models.StashID{Endpoint: ep2, StashID: "c", UpdatedAt: epochTime})
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 0, countPending(ep2))
+
+		ids, err := qb.FindPendingFingerprintSubmissions(ctx, ep1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, []int{scene.ID}, ids)
+
+		got, err := qb.GetStashIDs(ctx, scene.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.ElementsMatch(t, []models.StashID{a, {Endpoint: ep2, StashID: "c", UpdatedAt: epochTime}}, got)
+
+		if err := qb.ClearFingerprintSubmissions(ctx, ep1, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 0, countPending(ep1))
+
+		return nil
+	})
+}

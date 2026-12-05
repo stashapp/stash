@@ -140,6 +140,7 @@ declare namespace PluginApi {
     const PackageDataFragmentDoc: { [key: string]: any };
     const PackageType: { [key: string]: any };
     const ParseSceneFilenamesDocument: { [key: string]: any };
+    const PendingStashBoxFingerprintCountDocument: { [key: string]: any };
     const PerformerCreateDocument: { [key: string]: any };
     const PerformerDataFragmentDoc: { [key: string]: any };
     const PerformerDestroyDocument: { [key: string]: any };
@@ -149,6 +150,7 @@ declare namespace PluginApi {
     const PluginTasksDocument: { [key: string]: any };
     const PluginsDocument: { [key: string]: any };
     const PreviewPreset: { [key: string]: any };
+    const QueueStashBoxFingerprintsDocument: { [key: string]: any };
     const ReloadPluginsDocument: { [key: string]: any };
     const ReloadScrapersDocument: { [key: string]: any };
     const RemoveGalleryImagesDocument: { [key: string]: any };
@@ -220,6 +222,7 @@ declare namespace PluginApi {
     const SortDirectionEnum: { [key: string]: any };
     const StashBoxBatchPerformerTagDocument: { [key: string]: any };
     const StashBoxBatchStudioTagDocument: { [key: string]: any };
+    const StashBoxSubmitPendingFingerprintsDocument: { [key: string]: any };
     const StatsDocument: { [key: string]: any };
     const StopAllJobsDocument: { [key: string]: any };
     const StopJobDocument: { [key: string]: any };
@@ -293,6 +296,7 @@ declare namespace PluginApi {
     function refetchMarkerStringsQuery(...args: any[]): any;
     function refetchMarkerWallQuery(...args: any[]): any;
     function refetchParseSceneFilenamesQuery(...args: any[]): any;
+    function refetchPendingStashBoxFingerprintCountQuery(...args: any[]): any;
     function refetchPluginTasksQuery(...args: any[]): any;
     function refetchPluginsQuery(...args: any[]): any;
     function refetchSceneStreamsQuery(...args: any[]): any;
@@ -505,6 +509,9 @@ declare namespace PluginApi {
     function useParseSceneFilenamesLazyQuery(...args: any[]): any;
     function useParseSceneFilenamesQuery(...args: any[]): any;
     function useParseSceneFilenamesSuspenseQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountLazyQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountSuspenseQuery(...args: any[]): any;
     function usePerformerCreateMutation(...args: any[]): any;
     function usePerformerDestroyMutation(...args: any[]): any;
     function usePerformerUpdateMutation(...args: any[]): any;
@@ -515,6 +522,7 @@ declare namespace PluginApi {
     function usePluginsLazyQuery(...args: any[]): any;
     function usePluginsQuery(...args: any[]): any;
     function usePluginsSuspenseQuery(...args: any[]): any;
+    function useQueueStashBoxFingerprintsMutation(...args: any[]): any;
     function useReloadPluginsMutation(...args: any[]): any;
     function useReloadScrapersMutation(...args: any[]): any;
     function useRemoveGalleryImagesMutation(...args: any[]): any;
@@ -579,6 +587,7 @@ declare namespace PluginApi {
     function useSetupMutation(...args: any[]): any;
     function useStashBoxBatchPerformerTagMutation(...args: any[]): any;
     function useStashBoxBatchStudioTagMutation(...args: any[]): any;
+    function useStashBoxSubmitPendingFingerprintsMutation(...args: any[]): any;
     function useStatsLazyQuery(...args: any[]): any;
     function useStatsQuery(...args: any[]): any;
     function useStatsSuspenseQuery(...args: any[]): any;

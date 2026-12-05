@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
@@ -354,12 +355,52 @@ func (t *stashIDTable) insertJoins(ctx context.Context, id int, v []models.Stash
 	return nil
 }
 
+// replaceJoins sets the stash IDs of id to v. Rows whose endpoint and stash ID are
+// unchanged are updated in place, so columns the stash ID model doesn't carry
+// survive the replace.
 func (t *stashIDTable) replaceJoins(ctx context.Context, id int, v []models.StashID) error {
-	if err := t.destroy(ctx, []int{id}); err != nil {
+	existing, err := t.get(ctx, id)
+	if err != nil {
 		return err
 	}
 
-	return t.insertJoins(ctx, id, v)
+	sameStashID := func(a, b models.StashID) bool {
+		return a.Endpoint == b.Endpoint && a.StashID == b.StashID
+	}
+
+	var removed []models.StashID
+	for _, e := range existing {
+		if !slices.ContainsFunc(v, func(n models.StashID) bool { return sameStashID(e, n) }) {
+			removed = append(removed, e)
+		}
+	}
+	if err := t.destroyJoins(ctx, id, removed); err != nil {
+		return err
+	}
+
+	for _, n := range v {
+		if !slices.ContainsFunc(existing, func(e models.StashID) bool { return sameStashID(e, n) }) {
+			if _, err := t.insertJoin(ctx, id, n); err != nil {
+				return err
+			}
+			continue
+		}
+
+		updatedAt := n.UpdatedAt
+		if updatedAt.IsZero() {
+			updatedAt = epochTime
+		}
+		q := dialect.Update(t.table.table).Set(goqu.Record{"updated_at": updatedAt}).Where(
+			t.idColumn.Eq(id),
+			t.table.table.Col("endpoint").Eq(n.Endpoint),
+			t.table.table.Col("stash_id").Eq(n.StashID),
+		)
+		if _, err := exec(ctx, q); err != nil {
+			return fmt.Errorf("updating %s: %w", t.table.table.GetTable(), err)
+		}
+	}
+
+	return nil
 }
 
 func (t *stashIDTable) addJoins(ctx context.Context, id int, v []models.StashID) error {

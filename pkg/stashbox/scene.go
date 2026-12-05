@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
+	"github.com/Yamashou/gqlgenc/clientv2"
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/scraper"
@@ -403,53 +405,170 @@ func fileFingerprintsToInputGraphQL(fps models.Fingerprints, duration int) []*gr
 	return ret
 }
 
-func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) (bool, error) {
-	endpoint := c.box.Endpoint
+// MaxFingerprintBatch is the most fingerprints stash-box accepts in one submitFingerprints call.
+const MaxFingerprintBatch = 1000
 
-	var fingerprints []graphql.FingerprintSubmission
+// FingerprintRejection is a fingerprint of a local scene that stash-box refused.
+type FingerprintRejection struct {
+	SceneID int
+	Error   string
+}
 
-	for _, scene := range scenes {
-		stashIDs := scene.StashIDs.List()
-		sceneStashID := ""
-		for _, stashID := range stashIDs {
-			if stashID.Endpoint == endpoint {
-				sceneStashID = stashID.StashID
-			}
+// sceneFingerprints returns the fingerprints SubmitFingerprints sends for scene:
+// those of its files with a duration, if the scene is matched to this stash-box.
+// The scene's stash IDs and files must be loaded.
+func (c Client) sceneFingerprints(scene *models.Scene) []*graphql.FingerprintBatchSubmission {
+	sceneStashID := ""
+	for _, stashID := range scene.StashIDs.List() {
+		if stashID.Endpoint == c.box.Endpoint {
+			sceneStashID = stashID.StashID
 		}
+	}
 
-		if sceneStashID == "" {
+	if sceneStashID == "" {
+		return nil
+	}
+
+	var ret []*graphql.FingerprintBatchSubmission
+	for _, f := range scene.Files.List() {
+		if f.Duration == 0 {
 			continue
 		}
 
-		for _, f := range scene.Files.List() {
-			duration := f.Duration
-
-			if duration == 0 {
-				continue
-			}
-
-			fps := fileFingerprintsToInputGraphQL(f.Fingerprints, int(duration))
-			for _, fp := range fps {
-				fingerprints = append(fingerprints, graphql.FingerprintSubmission{
-					SceneID:     sceneStashID,
-					Fingerprint: fp,
-				})
-			}
+		for _, fp := range fileFingerprintsToInputGraphQL(f.Fingerprints, int(f.Duration)) {
+			ret = append(ret, &graphql.FingerprintBatchSubmission{
+				SceneID:   sceneStashID,
+				Hash:      fp.Hash,
+				Algorithm: fp.Algorithm,
+				Duration:  fp.Duration,
+			})
 		}
 	}
 
-	return c.submitFingerprints(ctx, fingerprints)
+	return ret
 }
 
-func (c Client) submitFingerprints(ctx context.Context, fingerprints []graphql.FingerprintSubmission) (bool, error) {
-	for _, fingerprint := range fingerprints {
-		_, err := c.client.SubmitFingerprint(ctx, fingerprint)
-		if err != nil {
-			return false, err
+// FingerprintCount returns how many fingerprints SubmitFingerprints sends for scene.
+// The scene's stash IDs and files must be loaded.
+func (c Client) FingerprintCount(scene *models.Scene) int {
+	return len(c.sceneFingerprints(scene))
+}
+
+// SubmitFingerprints submits the file fingerprints of scenes matched to this stash-box.
+// It returns the fingerprints stash-box rejected individually. A returned error means
+// the submission itself failed and its outcome is unknown.
+func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) ([]FingerprintRejection, error) {
+	endpoint := c.box.Endpoint
+
+	var fingerprints []*graphql.FingerprintBatchSubmission
+	var localIDs []int // local scene ID of each fingerprint
+
+	for _, scene := range scenes {
+		for _, fp := range c.sceneFingerprints(scene) {
+			fingerprints = append(fingerprints, fp)
+			localIDs = append(localIDs, scene.ID)
 		}
 	}
 
-	return true, nil
+	var rejections []FingerprintRejection
+
+	for start := 0; start < len(fingerprints); start += MaxFingerprintBatch {
+		end := min(start+MaxFingerprintBatch, len(fingerprints))
+		batch := fingerprints[start:end]
+
+		res, err := c.client.SubmitFingerprints(ctx, batch)
+		if isBatchSubmitUnsupported(err) {
+			logger.Debugf("stash-box %s does not support batch fingerprint submission, submitting individually", endpoint)
+			single, err := c.submitFingerprintsSingly(ctx, fingerprints[start:], localIDs[start:])
+			if err != nil {
+				return nil, err
+			}
+			rejections = append(rejections, single...)
+			logRejections(rejections)
+			return rejections, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		// map results back by stash-box scene and hash; result order is not guaranteed
+		type fingerprintKey struct{ sceneID, hash string }
+		byKey := make(map[fingerprintKey][]int)
+		for i, fp := range batch {
+			k := fingerprintKey{fp.SceneID, fp.Hash}
+			byKey[k] = append(byKey[k], localIDs[start+i])
+		}
+		for _, r := range res.SubmitFingerprints {
+			if r.Error == nil {
+				continue
+			}
+			for _, id := range byKey[fingerprintKey{r.SceneID, r.Hash}] {
+				rejections = append(rejections, FingerprintRejection{SceneID: id, Error: *r.Error})
+			}
+		}
+	}
+
+	logRejections(rejections)
+	return rejections, nil
+}
+
+func logRejections(rejections []FingerprintRejection) {
+	for _, rej := range rejections {
+		logger.Warnf("Stash-box rejected fingerprint of scene %d: %s", rej.SceneID, rej.Error)
+	}
+}
+
+// isBatchSubmitUnsupported reports whether err is stash-box rejecting the
+// submitFingerprints mutation because it predates it.
+func isBatchSubmitUnsupported(err error) bool {
+	var errResp *clientv2.ErrorResponse
+	if !errors.As(err, &errResp) || errResp.GqlErrors == nil {
+		return false
+	}
+	for _, e := range *errResp.GqlErrors {
+		if strings.Contains(e.Message, "submitFingerprints") || strings.Contains(e.Message, "FingerprintBatchSubmission") {
+			return true
+		}
+	}
+	return false
+}
+
+// submitFingerprintsSingly submits fingerprints one at a time, for stash-boxes
+// without submitFingerprints. localIDs holds the local scene ID of each fingerprint.
+// A GraphQL error on a fingerprint is a rejection; other errors abort.
+func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*graphql.FingerprintBatchSubmission, localIDs []int) ([]FingerprintRejection, error) {
+	var rejections []FingerprintRejection
+	var firstErr error
+
+	for i, fp := range fingerprints {
+		_, err := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
+			SceneID: fp.SceneID,
+			Fingerprint: &graphql.FingerprintInput{
+				Hash:      fp.Hash,
+				Algorithm: fp.Algorithm,
+				Duration:  fp.Duration,
+			},
+		})
+		if err == nil {
+			continue
+		}
+
+		var errResp *clientv2.ErrorResponse
+		if !errors.As(err, &errResp) || errResp.NetworkError != nil || errResp.GqlErrors == nil || len(*errResp.GqlErrors) == 0 {
+			return nil, err
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: (*errResp.GqlErrors)[0].Message})
+	}
+
+	// every fingerprint failing points at the stash-box (e.g. not authorised), not the fingerprints
+	if len(fingerprints) > 0 && len(rejections) == len(fingerprints) {
+		return nil, firstErr
+	}
+
+	return rejections, nil
 }
 
 func appendFingerprintUnique(v []*graphql.FingerprintInput, toAdd *graphql.FingerprintInput) []*graphql.FingerprintInput {
