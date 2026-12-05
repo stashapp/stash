@@ -1,5 +1,7 @@
 package session
 
+import "net"
+
 type SessionConfig interface {
 	GetUsername() string
 	GetAPIKey() string
@@ -7,4 +9,9 @@ type SessionConfig interface {
 	GetSessionStoreKey() []byte
 	GetMaxSessionAge() int
 	ValidateCredentials(username string, password string) bool
+
+	GetForwardAuthEnabled() bool
+	GetForwardAuthHeader() string
+	GetForwardAuthProxyIPRequired() bool
+	GetForwardAuthProxyIP() net.IP
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -367,6 +368,31 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 	}
 
 	r.setConfigInt(config.MaxSessionAge, input.MaxSessionAge)
+	r.setConfigBool(config.ForwardAuthEnabled, input.ForwardAuthEnabled)
+	r.setConfigString(config.ForwardAuthHeader, input.ForwardAuthHeader)
+	r.setConfigBool(config.ForwardAuthProxyIPRequired, input.ForwardAuthProxyIPRequired)
+
+	if input.ForwardAuthProxyIP != nil {
+		value := strings.TrimSpace(*input.ForwardAuthProxyIP)
+		if value == "" {
+			c.SetString(config.ForwardAuthProxyIP, "")
+		} else {
+			ip := net.ParseIP(value)
+			if ip == nil {
+				return makeConfigGeneralResult(),
+					fmt.Errorf("invalid forward auth proxy IP: %q", value)
+			}
+
+			c.SetString(config.ForwardAuthProxyIP, ip.String())
+		}
+	}
+
+	if enabled := input.ForwardAuthProxyIPRequired; enabled != nil &&
+		*enabled && c.GetForwardAuthProxyIP() == nil {
+		return makeConfigGeneralResult(),
+			errors.New("forward auth proxy IP is required")
+	}
+
 	r.setConfigString(config.LogFile, input.LogFile)
 	r.setConfigBool(config.LogOut, input.LogOut)
 	r.setConfigBool(config.LogAccess, input.LogAccess)

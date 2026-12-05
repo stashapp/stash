@@ -153,6 +153,10 @@ Some scrapers require a Chrome instance to function correctly. If left empty, st
 
 By default, stash is not configured with any sort of password protection. To enable password protection, both `Username` and `Password` must be populated. Note that when entering a new username and password where none was set previously, the system will immediately request these credentials to log you in.
 
+Additionally, forward authentication can be configured in order to provide login via a SSO provider.
+The header used for this can be configured, and this maybe necessary for compatibility with some SSO providers.
+For additional security, stash can be configured to only accept forward authentication from a specific proxy IP address.
+
 ## API key
 
 If password protection is enabled, you may also generate an API key. An API key is used by external systems to access your stash system without needing to login first.

@@ -76,6 +76,13 @@ func makeConfigGeneralResult() *ConfigGeneralResult {
 	maxTranscodeSize := config.GetMaxTranscodeSize()
 	maxStreamingTranscodeSize := config.GetMaxStreamingTranscodeSize()
 
+	forwardAuthHeader := config.GetForwardAuthHeader()
+	var forwardAuthProxyIP *string
+	if ip := config.GetForwardAuthProxyIP(); ip != nil {
+		value := ip.String()
+		forwardAuthProxyIP = &value
+	}
+
 	customPerformerImageLocation := config.GetCustomPerformerImageLocation()
 
 	return &ConfigGeneralResult{
@@ -119,6 +126,10 @@ func makeConfigGeneralResult() *ConfigGeneralResult {
 		Username:                      config.GetUsername(),
 		Password:                      config.GetPasswordHash(),
 		MaxSessionAge:                 config.GetMaxSessionAge(),
+		ForwardAuthEnabled:            config.GetForwardAuthEnabled(),
+		ForwardAuthHeader:             &forwardAuthHeader,
+		ForwardAuthProxyIPRequired:    config.GetForwardAuthProxyIPRequired(),
+		ForwardAuthProxyIP:            forwardAuthProxyIP,
 		LogFile:                       &logFile,
 		LogOut:                        config.GetLogOut(),
 		LogLevel:                      config.GetLogLevel(),
