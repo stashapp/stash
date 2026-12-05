@@ -15,6 +15,7 @@ import (
 	"github.com/stashapp/stash/pkg/sliceutil"
 	"github.com/stashapp/stash/pkg/stashbox/graphql"
 	"github.com/stashapp/stash/pkg/utils"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 // QueryScene queries stash-box for scenes using a query string.
@@ -521,11 +522,8 @@ func logRejections(rejections []FingerprintRejection) {
 // isBatchSubmitUnsupported reports whether err is stash-box rejecting the
 // submitFingerprints mutation because it predates it.
 func isBatchSubmitUnsupported(err error) bool {
-	var errResp *clientv2.ErrorResponse
-	if !errors.As(err, &errResp) || errResp.GqlErrors == nil {
-		return false
-	}
-	for _, e := range *errResp.GqlErrors {
+	gqlErrs, _ := graphqlErrors(err)
+	for _, e := range gqlErrs {
 		if strings.Contains(e.Message, "submitFingerprints") || strings.Contains(e.Message, "FingerprintBatchSubmission") {
 			return true
 		}
@@ -553,14 +551,14 @@ func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*gr
 			continue
 		}
 
-		var errResp *clientv2.ErrorResponse
-		if !errors.As(err, &errResp) || errResp.NetworkError != nil || errResp.GqlErrors == nil || len(*errResp.GqlErrors) == 0 {
+		gqlErrs, network := graphqlErrors(err)
+		if network || len(gqlErrs) == 0 {
 			return nil, err
 		}
 		if firstErr == nil {
 			firstErr = err
 		}
-		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: (*errResp.GqlErrors)[0].Message})
+		rejections = append(rejections, FingerprintRejection{SceneID: localIDs[i], Error: gqlErrs[0].Message})
 	}
 
 	// every fingerprint failing points at the stash-box (e.g. not authorised), not the fingerprints
@@ -569,6 +567,16 @@ func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*gr
 	}
 
 	return rejections, nil
+}
+
+// graphqlErrors returns the GraphQL errors of a stash-box response error,
+// and whether it was a network error.
+func graphqlErrors(err error) (gqlerror.List, bool) {
+	var errResp *clientv2.ErrorResponse
+	if !errors.As(err, &errResp) || errResp.GqlErrors == nil {
+		return nil, errResp != nil && errResp.NetworkError != nil
+	}
+	return *errResp.GqlErrors, errResp.NetworkError != nil
 }
 
 func appendFingerprintUnique(v []*graphql.FingerprintInput, toAdd *graphql.FingerprintInput) []*graphql.FingerprintInput {
