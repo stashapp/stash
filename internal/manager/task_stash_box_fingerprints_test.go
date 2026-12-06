@@ -108,7 +108,7 @@ func TestSubmitChunksByFingerprintCount(t *testing.T) {
 
 	var cleared []int
 	db.Scene.On("ClearFingerprintSubmissions", mock.Anything, task.endpoint, mock.Anything).Run(func(args mock.Arguments) {
-		cleared = append(cleared, len(args.Get(2).([]int)))
+		cleared = append(cleared, len(args.Get(2).(map[int]string)))
 	}).Return(nil)
 
 	var submitted []int
@@ -145,15 +145,15 @@ func TestSubmitKeepsSinglyRejectedPending(t *testing.T) {
 		return http.StatusOK, `{"data":{"submitFingerprint":true}}`
 	})
 
-	var cleared []int
+	var cleared map[int]string
 	db.Scene.On("ClearFingerprintSubmissions", mock.Anything, task.endpoint, mock.Anything).Run(func(args mock.Arguments) {
-		cleared = args.Get(2).([]int)
+		cleared = args.Get(2).(map[int]string)
 	}).Return(nil)
 
 	rejected, err := task.submit(context.Background(), ids, func(int) {})
 	assert.NoError(t, err)
 	assert.Equal(t, 1, rejected)
-	assert.Equal(t, []int{1, 3}, cleared, "scene with a failed single submission stays pending")
+	assert.Equal(t, map[int]string{1: "box-1", 3: "box-3"}, cleared, "scene with a failed single submission stays pending; others cleared by submitted stash ID")
 }
 
 func TestSubmitStashBoxPendingFingerprintsReusesActiveJob(t *testing.T) {

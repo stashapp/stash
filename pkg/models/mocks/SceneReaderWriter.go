@@ -127,13 +127,13 @@ func (_m *SceneReaderWriter) AssignFiles(ctx context.Context, sceneID int, fileI
 	return r0
 }
 
-// ClearFingerprintSubmissions provides a mock function with given fields: ctx, endpoint, sceneIDs
-func (_m *SceneReaderWriter) ClearFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
-	ret := _m.Called(ctx, endpoint, sceneIDs)
+// ClearFingerprintSubmissions provides a mock function with given fields: ctx, endpoint, stashIDs
+func (_m *SceneReaderWriter) ClearFingerprintSubmissions(ctx context.Context, endpoint string, stashIDs map[int]string) error {
+	ret := _m.Called(ctx, endpoint, stashIDs)
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, []int) error); ok {
-		r0 = rf(ctx, endpoint, sceneIDs)
+	if rf, ok := ret.Get(0).(func(context.Context, string, map[int]string) error); ok {
+		r0 = rf(ctx, endpoint, stashIDs)
 	} else {
 		r0 = ret.Error(0)
 	}

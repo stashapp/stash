@@ -148,7 +148,7 @@ type SceneWriter interface {
 	CustomFieldsWriter
 
 	QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error
-	ClearFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error
+	ClearFingerprintSubmissions(ctx context.Context, endpoint string, stashIDs map[int]string) error
 }
 
 // SceneReaderWriter provides all scene methods.

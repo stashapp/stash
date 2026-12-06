@@ -1487,30 +1487,39 @@ func (qb *SceneStore) GetStashIDs(ctx context.Context, sceneID int) ([]models.St
 	return sceneRepository.stashIDs.get(ctx, sceneID)
 }
 
-func (qb *SceneStore) setFingerprintsPending(ctx context.Context, endpoint string, sceneIDs []int, pending bool) error {
+// QueueFingerprintSubmissions marks the fingerprints of sceneIDs as pending
+// submission to endpoint. Scenes without a stash ID for endpoint are ignored.
+func (qb *SceneStore) QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
 	if len(sceneIDs) == 0 {
 		return nil
 	}
 	t := scenesStashIDsJoinTable
-	q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": pending}).Where(
+	q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": true}).Where(
 		t.Col("endpoint").Eq(endpoint),
 		t.Col(sceneIDColumn).In(sceneIDs),
 	)
 	if _, err := exec(ctx, q); err != nil {
-		return fmt.Errorf("setting fingerprints pending: %w", err)
+		return fmt.Errorf("queueing fingerprint submissions: %w", err)
 	}
 	return nil
 }
 
-// QueueFingerprintSubmissions marks the fingerprints of sceneIDs as pending
-// submission to endpoint. Scenes without a stash ID for endpoint are ignored.
-func (qb *SceneStore) QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
-	return qb.setFingerprintsPending(ctx, endpoint, sceneIDs, true)
-}
-
-// ClearFingerprintSubmissions marks the fingerprints of sceneIDs as no longer pending submission to endpoint.
-func (qb *SceneStore) ClearFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
-	return qb.setFingerprintsPending(ctx, endpoint, sceneIDs, false)
+// ClearFingerprintSubmissions marks the fingerprints of scenes as no longer pending
+// submission to endpoint. stashIDs maps each scene ID to the stash ID its fingerprints
+// were submitted for; a scene re-matched to another stash ID since stays pending.
+func (qb *SceneStore) ClearFingerprintSubmissions(ctx context.Context, endpoint string, stashIDs map[int]string) error {
+	t := scenesStashIDsJoinTable
+	for sceneID, stashID := range stashIDs {
+		q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": false}).Where(
+			t.Col("endpoint").Eq(endpoint),
+			t.Col(sceneIDColumn).Eq(sceneID),
+			t.Col("stash_id").Eq(stashID),
+		)
+		if _, err := exec(ctx, q); err != nil {
+			return fmt.Errorf("clearing fingerprint submissions: %w", err)
+		}
+	}
+	return nil
 }
 
 func (qb *SceneStore) pendingFingerprintsQuery(endpoint string) *goqu.SelectDataset {

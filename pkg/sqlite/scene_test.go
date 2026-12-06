@@ -5843,10 +5843,19 @@ func TestSceneFingerprintSubmissionQueue(t *testing.T) {
 		}
 		assert.ElementsMatch(t, []models.StashID{a, {Endpoint: ep2, StashID: "c", UpdatedAt: epochTime}}, got)
 
-		if err := qb.ClearFingerprintSubmissions(ctx, ep1, []int{scene.ID}); err != nil {
+		if err := qb.ClearFingerprintSubmissions(ctx, ep1, map[int]string{scene.ID: "a"}); err != nil {
 			t.Fatal(err)
 		}
 		assert.Equal(t, 0, countPending(ep1))
+
+		// a scene re-matched to another stash ID while its old one was submitted stays pending
+		if err := qb.QueueFingerprintSubmissions(ctx, ep2, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := qb.ClearFingerprintSubmissions(ctx, ep2, map[int]string{scene.ID: "b"}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 1, countPending(ep2))
 
 		return nil
 	})

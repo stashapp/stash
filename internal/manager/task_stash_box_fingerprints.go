@@ -139,16 +139,17 @@ func (t *stashBoxSubmitFingerprintsTask) submitChunk(ctx context.Context, scenes
 		}
 	}
 
-	var sceneIDs []int
+	// cleared by the stash ID submitted, so a scene re-matched meanwhile stays pending
+	stashIDs := make(map[int]string)
 	for _, s := range scenes {
-		if !retry[s.ID] {
-			sceneIDs = append(sceneIDs, s.ID)
+		if sid := s.StashIDs.ForEndpoint(t.endpoint); sid != nil && !retry[s.ID] {
+			stashIDs[s.ID] = sid.StashID
 		}
 	}
 
 	// rejected scenes are cleared too: resubmitting them would fail again
 	if err := r.WithTxn(ctx, func(ctx context.Context) error {
-		return r.Scene.ClearFingerprintSubmissions(ctx, t.endpoint, sceneIDs)
+		return r.Scene.ClearFingerprintSubmissions(ctx, t.endpoint, stashIDs)
 	}); err != nil {
 		return 0, fmt.Errorf("clearing pending fingerprint submissions: %w", err)
 	}
