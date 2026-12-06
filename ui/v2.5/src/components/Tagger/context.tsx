@@ -492,10 +492,13 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
         },
       });
 
-      if (queueFingerprint) {
-        await queueFingerprintSubmission(sceneCreateInput.id);
-      }
       clearSearchResults(sceneCreateInput.id);
+      // the scene is saved; a failed queue call shouldn't block or fail the save
+      if (queueFingerprint) {
+        queueFingerprintSubmission(sceneCreateInput.id).catch((err) =>
+          Toast.error(err)
+        );
+      }
     } catch (err) {
       Toast.error(err);
     } finally {
