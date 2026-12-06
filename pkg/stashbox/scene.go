@@ -514,6 +514,28 @@ func logRejections(rejections []FingerprintRejection) {
 	}
 }
 
+// SubmitFingerprintsIndividually submits the file fingerprints of scenes one at a time,
+// stopping at the first error. It keeps the behaviour of the deprecated
+// submitStashBoxFingerprints mutation.
+func (c Client) SubmitFingerprintsIndividually(ctx context.Context, scenes []*models.Scene) (bool, error) {
+	for _, scene := range scenes {
+		for _, fp := range c.sceneFingerprints(scene) {
+			if _, err := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
+				SceneID: fp.SceneID,
+				Fingerprint: &graphql.FingerprintInput{
+					Hash:      fp.Hash,
+					Algorithm: fp.Algorithm,
+					Duration:  fp.Duration,
+				},
+			}); err != nil {
+				return false, err
+			}
+		}
+	}
+
+	return true, nil
+}
+
 // isBatchSubmitUnsupported reports whether err is stash-box rejecting the
 // submitFingerprints mutation because it predates it.
 func isBatchSubmitUnsupported(err error) bool {

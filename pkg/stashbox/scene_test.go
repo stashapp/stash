@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -179,6 +180,26 @@ func TestSubmitFingerprintsSinglyAllFailingIsAnError(t *testing.T) {
 
 	if _, err := c.SubmitFingerprints(context.Background(), testScenes(2, c.box.Endpoint)); err == nil {
 		t.Error("expected error")
+	}
+}
+
+func TestSubmitFingerprintsIndividuallyStopsAtFirstError(t *testing.T) {
+	var ops []string
+	c := newTestClient(t, func(req gqlRequest) string {
+		ops = append(ops, req.OperationName)
+		if strings.Contains(string(req.Variables.Input), "os-2") {
+			return `{"errors":[{"message":"scene not found"}]}`
+		}
+		return `{"data":{"submitFingerprint":true}}`
+	})
+
+	ok, err := c.SubmitFingerprintsIndividually(context.Background(), testScenes(3, c.box.Endpoint))
+	if err == nil || ok {
+		t.Errorf("ok = %v, err = %v, want false and an error", ok, err)
+	}
+	// scene 1's two fingerprints, then scene 2's oshash fails and nothing more is sent
+	if len(ops) != 3 || slices.Contains(ops, "SubmitFingerprints") {
+		t.Errorf("requests = %v, want 3 single submissions", ops)
 	}
 }
 

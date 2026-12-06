@@ -35,10 +35,7 @@ func (r *mutationResolver) SubmitStashBoxFingerprints(ctx context.Context, input
 		return false, err
 	}
 
-	if _, err := client.SubmitFingerprints(ctx, scenes); err != nil {
-		return false, err
-	}
-	return true, nil
+	return client.SubmitFingerprintsIndividually(ctx, scenes)
 }
 
 func (r *mutationResolver) QueueStashBoxFingerprints(ctx context.Context, input StashBoxFingerprintSubmissionInput) (bool, error) {
