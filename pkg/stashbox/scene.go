@@ -420,16 +420,11 @@ type FingerprintRejection struct {
 // sceneFingerprints returns the fingerprints of scene's files to submit.
 // The scene's stash IDs and files must be loaded.
 func (c Client) sceneFingerprints(scene *models.Scene) []*graphql.FingerprintBatchSubmission {
-	sceneStashID := ""
-	for _, stashID := range scene.StashIDs.List() {
-		if stashID.Endpoint == c.box.Endpoint {
-			sceneStashID = stashID.StashID
-		}
-	}
-
-	if sceneStashID == "" {
+	stashID := scene.StashIDs.ForEndpoint(c.box.Endpoint)
+	if stashID == nil || stashID.StashID == "" {
 		return nil
 	}
+	sceneStashID := stashID.StashID
 
 	var ret []*graphql.FingerprintBatchSubmission
 	for _, f := range scene.Files.List() {
