@@ -1526,7 +1526,7 @@ func (qb *SceneStore) pendingFingerprintsQuery(endpoint string) *goqu.SelectData
 	t := scenesStashIDsJoinTable
 	return dialect.From(t).Where(
 		t.Col("endpoint").Eq(endpoint),
-		t.Col("fingerprints_pending").Eq(true),
+		t.Col("fingerprints_pending").Eq(1),
 	)
 }
 
