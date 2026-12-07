@@ -332,7 +332,18 @@
         "password_too_long": "Password exceeds the 72-byte limit.",
         "stash-box_integration": "Stash-box integration",
         "username": "Username",
-        "username_desc": "Username to access Stash. Leave blank to disable user authentication"
+        "username_desc": "Username to access Stash. Leave blank to disable user authentication",
+        "forward_auth": {
+          "title": "Forward Authentication",
+          "enable": "Enable",
+          "enable_desc": "Whether to enable Forward Authentication.",
+          "header": "Header Name",
+          "header_desc": "What header to read the username from.",
+          "proxy_ip_required": "Require Proxy IP",
+          "proxy_ip_required_desc": "Whether to exclusively accept forward auth from the configured proxy.",
+          "proxy_ip": "Proxy IP",
+          "proxy_ip_desc": "The IP of the proxy to exclusively accept forward auth from."
+        }
       },
       "backup_directory_path": {
         "description": "Directory location for SQLite database file backups.",

@@ -46,6 +46,15 @@ const (
 	Password            = "password"
 	MaxSessionAge       = "max_session_age"
 
+	// Forward Auth
+	ForwardAuthEnabled        		  = "forward_auth.enabled"
+	ForwardAuthEnabledDefault 		  = false
+	ForwardAuthHeader		  		  = "forward_auth.header"
+	ForwardAuthHeaderDefault  		  = "Remote-User"
+	ForwardAuthProxyIPRequired   	  = "forward_auth.proxy_ip_required"
+	ForwardAuthProxyIPRequiredDefault = false
+	ForwardAuthProxyIP		  		  = "forward_auth.proxy_ip"
+
 	SignedURLExpiry        = "signed_url_expiry"
 	signedURLExpiryDefault = 60 * 60 * 4 // 4 hours in seconds
 
@@ -660,6 +669,18 @@ func (i *Config) getString(key string) string {
 	return i.forKey(key).String(key)
 }
 
+func (i *Config) getStringDefault(key string, def string) string {
+	i.RLock()
+	defer i.RUnlock()
+
+	ret := def
+	v := i.forKey(key)
+	if v.Exists(key) {
+		ret = v.String(key)
+	}
+	return ret
+}
+
 func (i *Config) getBool(key string) bool {
 	i.RLock()
 	defer i.RUnlock()
@@ -1270,6 +1291,22 @@ func (i *Config) ValidateCredentials(username string, password string) bool {
 	err := bcrypt.CompareHashAndPassword([]byte(authPWHash), []byte(password))
 
 	return username == authUser && err == nil
+}
+
+func (i *Config) GetForwardAuthEnabled() bool {
+	return i.getBoolDefault(ForwardAuthEnabled, ForwardAuthEnabledDefault)
+}
+
+func (i *Config) GetForwardAuthHeader() string {
+	return i.getStringDefault(ForwardAuthHeader, ForwardAuthHeaderDefault)
+}
+
+func (i *Config) GetForwardAuthProxyIPRequired() bool {
+	return i.getBoolDefault(ForwardAuthProxyIPRequired, ForwardAuthProxyIPRequiredDefault)
+}
+
+func (i *Config) GetForwardAuthProxyIP() net.IP {
+	return net.ParseIP(i.getString(ForwardAuthProxyIP))
 }
 
 func stashBoxValidate(str string) bool {
