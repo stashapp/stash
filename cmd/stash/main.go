@@ -10,10 +10,11 @@ import (
 	"runtime/debug"
 	"runtime/pprof"
 	"syscall"
-
 	// fallback timezone database for systems without tzdata installed
 	_ "time/tzdata"
 
+	_ "github.com/golang-migrate/migrate/v4/database/sqlite3"
+	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/spf13/pflag"
 
 	"github.com/stashapp/stash/internal/api"
@@ -24,9 +25,6 @@ import (
 	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/ui"
-
-	_ "github.com/golang-migrate/migrate/v4/database/sqlite3"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 )
 
 var exitCode = 0
@@ -92,14 +90,14 @@ func main() {
 	}
 	defer mgr.Shutdown()
 
-	server, err := api.Initialize()
+	exit := make(chan int)
+
+	server, err := api.Initialize(exit)
 	if err != nil {
 		exitError(fmt.Errorf("api initialization error: %w", err))
 		return
 	}
 	defer server.Shutdown()
-
-	exit := make(chan int)
 
 	go func() {
 		err := server.Start()

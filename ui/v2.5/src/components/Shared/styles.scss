@@ -253,7 +253,7 @@ button.collapse-button {
   }
 }
 
-.ErrorMessage-container {
+.ErrorMessage-container, .SuccessMessage-container {
   display: flex;
   justify-content: center;
   width: 100%;
