@@ -149,6 +149,9 @@ type Query {
   "List available scrapers"
   listScrapers(types: [ScrapeContentType!]!): [Scraper!]!
 
+  "List installed scrapers with overlapping URL patterns"
+  scraperURLConflicts: [ScraperURLConflict!]!
+
   "Scrape for a single scene"
   scrapeSingleScene(
     source: ScraperSourceInput!
@@ -247,6 +250,8 @@ type Query {
     locale: String = "en"
   ): Directory!
   validateStashBoxCredentials(input: StashBoxInput!): StashBoxValidationResult!
+  "Number of scenes with fingerprints queued for submission to stash-box instance"
+  pendingStashBoxFingerprintCount(stash_box_endpoint: String!): Int!
 
   # System status
   systemStatus: SystemStatus!
@@ -331,7 +336,7 @@ type Mutation {
   sceneResetPlayCount(id: ID!): Int!
 
   "Generates screenshot at specified time in seconds. Leave empty to generate default screenshot"
-  sceneGenerateScreenshot(id: ID!, at: Float): String!
+  sceneGenerateScreenshot(id: ID!, at: Float): ID!
 
   sceneMarkerCreate(input: SceneMarkerCreateInput!): SceneMarker
   sceneMarkerUpdate(input: SceneMarkerUpdateInput!): SceneMarker
@@ -477,12 +482,18 @@ type Mutation {
   metadataExport: ID!
   "Start a scan. Returns the job ID"
   metadataScan(input: ScanMetadataInput!): ID!
+  "Scans a single file, returning the file metadata."
+  scanFile(input: ScanFileInput!): BaseFile!
   "Start generating content. Returns the job ID"
   metadataGenerate(input: GenerateMetadataInput!): ID!
   "Start auto-tagging. Returns the job ID"
   metadataAutoTag(input: AutoTagMetadataInput!): ID!
   "Clean metadata. Returns the job ID"
-  metadataClean(input: CleanMetadataInput!): ID!
+  metadataClean(input: CleanMetadataInput!): ID! @deprecated(reason: "Use verifyPaths and purgeMissing instead")
+  "Verifies the existence of files and folders in library, marking any missing items. Returns the job ID"
+  verifyPaths(input: VerifyPathsInput!): ID!
+  "Cleans up any missing files and folders from the library. Returns the job ID"
+  purgeMissing(input: PurgeMissingInput!): ID!
   "Clean generated files. Returns the job ID"
   metadataCleanGenerated(input: CleanGeneratedInput!): ID!
   "Identifies scenes using scrapers. Returns the job ID"
@@ -565,6 +576,13 @@ type Mutation {
   submitStashBoxFingerprints(
     input: StashBoxFingerprintSubmissionInput!
   ): Boolean!
+    @deprecated(
+      reason: "use queueStashBoxFingerprints and submitStashBoxPendingFingerprints"
+    )
+  "Queue the fingerprints of scenes for submission to stash-box instance. Scenes without a stash ID for the instance are ignored."
+  queueStashBoxFingerprints(input: StashBoxFingerprintSubmissionInput!): Boolean!
+  "Submit all fingerprints queued for submission to stash-box instance. Returns the job ID."
+  submitStashBoxPendingFingerprints(stash_box_endpoint: String!): ID!
 
   "Submit scene as draft to stash-box instance"
   submitStashBoxSceneDraft(input: StashBoxDraftSubmissionInput!): ID

@@ -19,7 +19,6 @@
     "browse_for_image": "Browse for image…",
     "cancel": "Cancel",
     "choose_date": "Choose a date",
-    "clean": "Clean",
     "clean_generated": "Clean generated files",
     "clear": "Clear",
     "clear_back_image": "Clear back image",
@@ -100,6 +99,7 @@
     "remove_date": "Remove date",
     "remove_from_containing_group": "Remove from Group",
     "remove_from_gallery": "Remove from Gallery",
+    "rename": "Rename",
     "rename_gen_files": "Rename generated files",
     "reveal_in_file_manager": "Reveal in File Manager",
     "rescan": "Rescan",
@@ -125,9 +125,9 @@
     "select_none": "Select None",
     "invert_selection": "Invert Selection",
     "selective_auto_tag": "Selective auto tag",
-    "selective_clean": "Selective clean",
     "selective_generate": "Selective generate",
     "selective_scan": "Selective scan",
+    "selective_verify": "Selective verify",
     "set_as_default": "Set as default",
     "set_as_performer_image": "Set as performer image",
     "set_back_image": "Back image…",
@@ -151,14 +151,16 @@
     "submit_update": "Submit update",
     "swap": "Swap",
     "tasks": {
-      "clean_confirm_message": "Are you sure you want to Clean? This will delete database information and generated content for all scenes and galleries that are no longer found in the filesystem.",
-      "dry_mode_selected": "Dry Mode selected. No actual deleting will take place, only logging.",
-      "import_warning": "Are you sure you want to import? This will delete the database and re-import from your exported metadata."
+      "dry_mode_selected": "Dry Mode selected. No changes to the database will be made, only logging.",
+      "import_warning": "Are you sure you want to import? This will delete the database and re-import from your exported metadata.",
+      "purge_missing_confirm_message": "Are you sure you want to purge files and folders marked missing? This will delete database information and generated content for all files and folders that are marked as missing in the database.",
+      "verify_purge_confirm_message": "Are you sure you want to purge files and folders found missing? This will delete database information and generated content for all files and folders that are no longer found in the filesystem."
     },
     "temp_disable": "Disable temporarily…",
     "temp_enable": "Enable temporarily…",
     "unset": "Unset",
     "use_default": "Use default",
+    "verify_files": "Verify files",
     "view_history": "View history",
     "view_random": "View Random"
   },
@@ -228,11 +230,11 @@
       "fp_found": "{fpCount, plural, =0 {No new fingerprint matches found} other {# new fingerprint matches found}}",
       "fp_matches": "Duration is a match",
       "fp_matches_multi": "Duration matches {matchCount}/{durationsLength} fingerprints",
-      "hash_matches": "{hash_type} is a match",
+      "hash_matches": "{count, plural, one {# {hash_type} match} other {# {hash_type} matches}}",
+      "hash_submissions": "{count} submissions",
       "match_failed_already_tagged": "Scene already tagged",
       "match_failed_no_result": "No results found",
       "match_success": "Scene successfully tagged",
-      "phash_matches": "{count} PHashes match",
       "unnamed": "Unnamed"
     },
     "verb_add_as_alias": "Add scraped name as alias",
@@ -242,7 +244,7 @@
     "verb_matched": "Matched",
     "verb_scrape_all": "Scrape All",
     "verb_scrape_selected": "Scrape Selected",
-    "verb_submit_fp": "Submit {fpCount, plural, one{# Fingerprint} other{# Fingerprints}}",
+    "verb_submit_fp": "Submit Fingerprints ({fpCount, plural, one{# Scene} other{# Scenes}})",
     "verb_toggle_config": "{toggle} {configuration}",
     "verb_toggle_unmatched": "{toggle} unmatched scenes"
   },
@@ -326,7 +328,8 @@
         "maximum_session_age": "Maximum session age",
         "maximum_session_age_desc": "Maximum idle time before a login session is expired, in seconds. Requires restart.",
         "password": "Password",
-        "password_desc": "Password to access Stash. Leave blank to disable user authentication",
+        "password_desc": "Password to access Stash, up to 72 bytes. Leave blank to disable user authentication",
+        "password_too_long": "Password exceeds the 72-byte limit.",
         "stash-box_integration": "Stash-box integration",
         "username": "Username",
         "username_desc": "Username to access Stash. Leave blank to disable user authentication"
@@ -491,7 +494,16 @@
       "scrapers": "Scrapers",
       "search_by_name": "Search by name",
       "supported_types": "Supported types",
-      "supported_urls": "URLs"
+      "supported_urls": "URLs",
+      "url_conflict": {
+        "confirm_uninstall": "Are you sure you want to uninstall {name}?{siblingCount, plural, =0 {} other { This will also remove: {siblings}}}",
+        "description": "These installed scrapers declare URL patterns that overlap, so Stash cannot reliably choose between them when scraping by URL. This often happens when a scraper is replaced or consolidated upstream. Uninstalling the one with the older package is usually the correct fix.",
+        "heading": "Conflicting URL patterns",
+        "no_package": "This scraper was not installed from a package: it must be removed manually.",
+        "older": "Older package",
+        "tooltip": "This URL pattern overlaps with a pattern from {names}. Click for details",
+        "uninstall": "Uninstall {name}"
+      }
     },
     "stashbox": {
       "add_instance": "Add stash-box instance",
@@ -537,9 +549,6 @@
         "warning_blobs": "Blob files will not be included in the backup. This means that to successfully restore from the backup, the blob files must be present in the blob storage location.",
         "zip": "SQLite database file and blob files will be zipped into a single file, with the filename {filename_format}"
       },
-      "cleanup_desc": "Check for missing files and remove them from the database. This is a destructive action.",
-      "clean_ignore_zip_contents": "Ignore zip file contents",
-      "clean_ignore_zip_contents_desc": "Faster but will miss files removed inside zip files. Safe to enable if you don't delete files within zips.",
       "clean_generated": {
         "blob_files": "Blob files",
         "description": "Removes generated files without a corresponding database entry.",
@@ -554,6 +563,7 @@
       "data_management": "Data management",
       "defaults_set": "Defaults have been set and will be used when clicking the {action} button on the Tasks page.",
       "dont_include_file_extension_as_part_of_the_title": "Don't include file extension as part of the title",
+      "dry_run": "Dry run only. Don't make any changes to the database.",
       "empty_queue": "No tasks are currently running.",
       "export_to_json": "Exports the database content into JSON format in the metadata directory.",
       "generate": {
@@ -624,6 +634,8 @@
       "optimise_database": "Attempt to improve performance by analysing and then rebuilding the entire database file.",
       "optimise_database_warning": "Warning: while this task is running, any operations that modify the database will fail, and depending on your database size, it could take several minutes to complete. It also requires at the very minimum as much free disk space as your database is large, but 1.5x is recommended.",
       "plugin_tasks": "Plugin Tasks",
+      "purge_missing": "Purge missing",
+      "purge_missing_desc": "Permanently remove files and folders marked missing from the database. Removes associated objects and generated files. This is a destructive action.",
       "rescan": "Rescan files",
       "rescan_tooltip": "Rescan every file in the path. Used to force update file metadata and rescan zip files.",
       "scan": {
@@ -631,7 +643,12 @@
         "scanning_paths": "Scanning the following paths"
       },
       "scan_for_content_desc": "Scan for new content and add it to the database.",
-      "set_name_date_details_from_metadata_if_present": "Set name, date, details from embedded file metadata"
+      "selective_purge_missing": "Selective purge",
+      "set_name_date_details_from_metadata_if_present": "Set name, date, details from embedded file metadata",
+      "verify_check_zip_contents": "Verify zip file contents",
+      "verify_check_zip_contents_desc": "Include files inside zip files when verifying. Only required if files within zip files have been deleted in place.",
+      "verify_files_desc": "Verify files in the database against file system, marking any missing files.",
+      "verify_purge_missing": "Permanently remove missing files from the database."
     },
     "tools": {
       "graphql_playground": "GraphQL playground",
@@ -1145,9 +1162,11 @@
       "low": "Low",
       "medium": "Medium"
     },
+    "preferred_codec_label": "Preferred Video Codec",
     "search_accuracy_label": "Search Accuracy",
     "select_all_but_largest_file": "Select every file in each duplicated group, except the largest file",
     "select_all_but_largest_resolution": "Select every file in each duplicated group, except the file with highest resolution",
+    "select_all_but_preferred_codec": "Select every file in each duplicated group, except the file with the preferred codec",
     "select_none": "Select None",
     "select_oldest": "Select the oldest file in the duplicate group",
     "select_options": "Select Options…",
@@ -1210,6 +1229,7 @@
   "file_mod_time": "File Modification Time",
   "files": "files",
   "files_amount": "{value} files",
+  "files_size": "File(s) Size",
   "filesize": "File Size",
   "filter": "Filter",
   "filter_name": "Filter name",
@@ -1298,7 +1318,7 @@
     "interactive_speed": "Interactive Speed",
     "md5": "MD5 Checksum",
     "o_count": "O Count",
-    "oshash": "oshash",
+    "oshash": "OSHash",
     "oshash_meaning": "OpenSubtitles Hash",
     "performer_card": {
       "age": "{age} {years_old}",
@@ -1338,6 +1358,7 @@
     "install": "Install",
     "installed_version": "Installed version",
     "latest_version": "Latest version",
+    "matched_via": "Matches {match}",
     "no_packages": "No packages found",
     "no_sources": "No sources configured",
     "no_upgradable": "No upgradable packages found",
@@ -1424,6 +1445,7 @@
   "plays": "{value} plays",
   "primary_file": "Primary file",
   "primary_tag": "Primary Tag",
+  "production_date": "Production Date",
   "queue": "Queue",
   "random": "Random",
   "rating": "Rating",
@@ -1443,6 +1465,7 @@
   "scenes_size": "Scene Size",
   "scene_created_at": "Scene Created At",
   "scene_date": "Date of Scene",
+  "scene_has_no_file": "This scene has no file.",
   "scene_id": "Scene ID",
   "scene_tags": "Scene Tags",
   "scene_updated_at": "Scene Updated At",
@@ -1567,6 +1590,7 @@
   "stash_id": "Stash ID",
   "stash_id_count": "Stash ID Count",
   "stash_id_endpoint": "Stash ID Endpoint URL",
+  "stash_id_endpoint_any": "Any endpoint",
   "stash_ids": "Stash IDs",
   "stashbox_search": {
     "header": "Search {entityType} from StashBox",
@@ -1691,6 +1715,13 @@
       "fields_will_not_be_changed": "These fields will not be changed when updating {entity}.",
       "no_fields_are_excluded": "No fields are excluded",
       "no_instances_found": "No instances found"
+    },
+    "performers": {
+      "birthdate": "Matched performer has a different birthdate.",
+      "country": "Matched performer is from a different country.",
+      "ethnicity": "Matched performer has a different ethnicity.",
+      "gender": "Matched performer has a different gender.",
+      "stash_mismatch": "Matched performer already has a different stash-id."
     }
   },
   "tags": "Tags",
@@ -1707,7 +1738,9 @@
     "created_entity": "Created {entity}",
     "default_filter_set": "Default filter set",
     "delete_past_tense": "Deleted {count, plural, one {{singularEntity}} other {{pluralEntity}}}",
+    "filter_name_exists": "A filter named \"{entityName}\" already exists.",
     "generating_screenshot": "Generating screenshot…",
+    "screenshot_generated": "Screenshot generated",
     "image_index_too_large": "Error: Image index is larger than the number of images in the Gallery",
     "merged_performers": "Merged performers",
     "merged_scenes": "Merged scenes",

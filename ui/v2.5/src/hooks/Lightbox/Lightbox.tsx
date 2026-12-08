@@ -15,6 +15,7 @@ import Mousetrap from "mousetrap";
 import { Icon } from "src/components/Shared/Icon";
 import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import useInterval from "../Interval";
+import { useRatingKeybinds } from "../keybinds";
 import usePageVisibility from "../PageVisibility";
 import { useToast } from "../Toast";
 import { FormattedMessage, useIntl } from "react-intl";
@@ -53,6 +54,7 @@ import { useDebounce } from "../debounce";
 import { isVideo } from "src/utils/visualFile";
 import { imageTitle } from "src/core/files";
 import { galleryTitle } from "src/core/galleries";
+import type { LightboxHideReason } from "./context";
 
 const CLASSNAME = "Lightbox";
 const CLASSNAME_HEADER = `${CLASSNAME}-header`;
@@ -84,6 +86,13 @@ const MIN_ZOOM = 0.1;
 const SCROLL_ZOOM_TIMEOUT = 250;
 const ZOOM_NONE_EPSILON = 0.015;
 
+// The lightbox pauses the global Mousetrap singleton while open, so it owns a
+// separate (non-paused) instance for its own sequence shortcuts (ratings,
+// "d d"); mousetrap-pause tracks `paused` per instance. Module-level because
+// each Mousetrap instance attaches document listeners it can never remove, and
+// the lightbox remounts on every open.
+const lightboxMousetrap = new Mousetrap();
+
 interface IProps {
   images: ILightboxImage[];
   isVisible: boolean;
@@ -98,7 +107,7 @@ interface IProps {
   totalCount?: number;
   pageCallback?: (props: { direction?: number; page?: number }) => void;
   chapters?: IChapter[];
-  hide: () => void;
+  hide: (reason?: LightboxHideReason) => void;
   onDeleteImage?: (id: string) => void;
 }
 
@@ -126,15 +135,70 @@ export const LightboxComponent: React.FC<IProps> = ({
   const oldIndex = useRef<number | null>(null);
   const [instantTransition, setInstantTransition] = useState(false);
   const [isSwitchingPage, setIsSwitchingPage] = useState(true);
+  // Synchronous mirror of isSwitchingPage. The nav handlers (handleLeft/
+  // handleRight, reached by the arrow keys, the on-screen chevrons and the
+  // image-edge clicks) fire on raw keydown/click events that can arrive faster
+  // than React re-renders, so the isSwitchingPage *state* they close over is
+  // stale. The ref reflects an in-flight page switch immediately — set true
+  // before pageCallback — so rapid inputs are dropped and, crucially, the
+  // index-range effect won't clamp a stale index while a (possibly
+  // synchronously-cached) page is still swapping in. The landing index stays
+  // under the handlers' control; this ref only gates, it never picks the index.
+  const isSwitchingPageRef = useRef(true);
   const [isFullscreen, setFullscreen] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [showChapters, setShowChapters] = useState(false);
   const [imagesLoaded, setImagesLoaded] = useState(0);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const lastDKeyTime = useRef<number>(0);
+  // The image the delete dialog acts on, captured when the dialog is opened.
+  // Reading images[currentIndex] at confirm time instead would delete whatever
+  // image the index has since moved to (e.g. a page-switch settle landing
+  // while the dialog is open).
+  const [deleteTarget, setDeleteTarget] = useState<ILightboxImage | null>(null);
   const [navOffset, setNavOffset] = useState<React.CSSProperties | undefined>();
 
-  const oldImages = useRef<ILightboxImage[]>([]);
+  // An in-flight page switch's intended landing, set synchronously by
+  // startPageSwitch *before* pageCallback. The landing is an explicit target —
+  // "last" or a concrete index (0 for a forward cross) — NOT derived from the
+  // page-number direction (a wrap moves the page number opposite to nav
+  // direction, so deriving from direction breaks first/last wraparound). It is
+  // resolved by the settle effect once the new page has loaded.
+  const pendingTarget = useRef<"last" | number | null>(null);
+  // The page number and images array at switch start, used by the settle
+  // effect to detect the new page's arrival.
+  const switchFromPage = useRef<number | undefined>(page);
+  const switchFromImages = useRef<ILightboxImage[]>(images);
+
+  // The ref and the state must never disagree, so they are only written
+  // through this setter.
+  const setSwitching = useCallback((v: boolean) => {
+    isSwitchingPageRef.current = v;
+    setIsSwitchingPage(v);
+  }, []);
+
+  // Begin a page switch: raise the guard and record the landing intent
+  // *before* pageCallback. An already-cached page can swap its images in
+  // synchronously, so the guard must be up first or a rapid input (and the
+  // index-range effect) races the swap. The index is parked at 0 — valid on
+  // any non-empty page — while the new page loads, so the index-range clamp
+  // can't fire on a shorter incoming page; the settle effect moves it to the
+  // target once the page arrives.
+  const startPageSwitch = useCallback(
+    (target: "last" | number, cbArg: { direction?: number; page?: number }) => {
+      setSwitching(true);
+      switchFromPage.current = page;
+      switchFromImages.current = images;
+      pendingTarget.current = target;
+      setIndex(0);
+      pageCallback?.(cbArg);
+    },
+    [images, page, pageCallback, setSwitching]
+  );
+
+  useEffect(() => {
+    return () => {
+      lightboxMousetrap.reset();
+    };
+  }, []);
 
   const [zoom, setZoom] = useState(1);
 
@@ -256,11 +320,41 @@ export const LightboxComponent: React.FC<IProps> = ({
     useState<string>((slideshowDelay / SECONDS_TO_MS).toString());
 
   useEffect(() => {
-    if (images !== oldImages.current && isSwitchingPage) {
-      if (index === -1) setIndex(images.length - 1);
-      setIsSwitchingPage(false);
+    const target = pendingTarget.current;
+    if (target !== null) {
+      // A page switch is in flight. It completes when the page number AND the
+      // images array have both changed: the parent delivers them together, and
+      // requiring both means a parent that updates the page a commit ahead of
+      // the images can't settle the switch against the outgoing page's array.
+      // Callers that provide pageCallback without a page prop can never change
+      // the page number, so for them fall back to the images identity alone.
+      const pageChanged = page !== switchFromPage.current;
+      const imagesChanged = images !== switchFromImages.current;
+      const settled =
+        page === undefined ? imagesChanged : pageChanged && imagesChanged;
+      if (settled) {
+        // Resolve the landing, clamped to the arrived page: a chapter's
+        // numeric target can be stale (images deleted since the chapters
+        // loaded), and "last" is -1 on an empty page (which the close effect
+        // then handles).
+        const resolved =
+          target === "last"
+            ? images.length - 1
+            : Math.min(target, images.length - 1);
+        setIndex(Math.max(0, resolved));
+        pendingTarget.current = null;
+        switchFromPage.current = page;
+        switchFromImages.current = images;
+        setSwitching(false);
+      }
+      return;
     }
-  }, [isSwitchingPage, images, index]);
+    // No switch pending: clear the switching flag once the first page's images
+    // have loaded (the flag starts true on open so the loader shows until then).
+    if (isSwitchingPage && !isLoading && images.length > 0) {
+      setSwitching(false);
+    }
+  }, [isSwitchingPage, isLoading, images, page, setSwitching]);
 
   const disableInstantTransition = useDebounce(
     () => setInstantTransition(false),
@@ -333,12 +427,26 @@ export const LightboxComponent: React.FC<IProps> = ({
   };
 
   useEffect(() => {
-    if (isVisible) {
-      if (index === null) setIndex(initialIndex);
-      document.body.style.overflow = "hidden";
-      Mousetrap.pause();
-    }
+    if (isVisible && index === null) setIndex(initialIndex);
   }, [initialIndex, isVisible, index]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+
+    document.body.style.overflow = "hidden";
+    Mousetrap.pause();
+    return () => {
+      const fullscreenElement = document.fullscreenElement;
+      if (
+        fullscreenElement &&
+        containerRef.current?.contains(fullscreenElement)
+      ) {
+        document.exitFullscreen();
+      }
+      document.body.style.overflow = "auto";
+      Mousetrap.unpause();
+    };
+  }, [isVisible]);
 
   const toggleSlideshow = useCallback(() => {
     if (slideshowInterval) {
@@ -355,13 +463,12 @@ export const LightboxComponent: React.FC<IProps> = ({
     }
   });
 
-  const close = useCallback(() => {
-    if (isFullscreen) document.exitFullscreen();
-
-    hide();
-    document.body.style.overflow = "auto";
-    Mousetrap.unpause();
-  }, [isFullscreen, hide]);
+  const close = useCallback(
+    (reason: LightboxHideReason = "dismiss") => {
+      hide(reason);
+    },
+    [hide]
+  );
 
   const handleClose = (e: React.MouseEvent<HTMLDivElement>) => {
     const { className } = e.target as Element;
@@ -370,7 +477,7 @@ export const LightboxComponent: React.FC<IProps> = ({
 
   const handleLeft = useCallback(
     (isUserAction = true) => {
-      if (isSwitchingPage || index === -1) return;
+      if (isSwitchingPageRef.current) return;
 
       if (disableAnimation) {
         setInstant();
@@ -380,12 +487,10 @@ export const LightboxComponent: React.FC<IProps> = ({
       setMovingLeft(true);
 
       if (index === 0) {
-        // go to next page, or loop back if no callback is set
+        // go to previous page (landing on its last image), or loop back if no
+        // callback is set
         if (pageCallback) {
-          pageCallback({ direction: -1 });
-          setIndex(-1);
-          oldImages.current = images;
-          setIsSwitchingPage(true);
+          startPageSwitch("last", { direction: -1 });
         } else setIndex(images.length - 1);
       } else setIndex((index ?? 0) - 1);
 
@@ -393,12 +498,12 @@ export const LightboxComponent: React.FC<IProps> = ({
         resetIntervalCallback.current();
       }
     },
-    [images, pageCallback, isSwitchingPage, index, disableAnimation, setInstant]
+    [images, pageCallback, index, disableAnimation, setInstant, startPageSwitch]
   );
 
   const handleRight = useCallback(
     (isUserAction = true) => {
-      if (isSwitchingPage) return;
+      if (isSwitchingPageRef.current) return;
 
       if (disableAnimation) {
         setInstant();
@@ -408,12 +513,10 @@ export const LightboxComponent: React.FC<IProps> = ({
       setShowChapters(false);
 
       if (index === images.length - 1) {
-        // go to preview page, or loop back if no callback is set
+        // go to next page (landing on its first image), or loop back if no
+        // callback is set
         if (pageCallback) {
-          pageCallback({ direction: 1 });
-          oldImages.current = images;
-          setIsSwitchingPage(true);
-          setIndex(0);
+          startPageSwitch(0, { direction: 1 });
         } else setIndex(0);
       } else setIndex((index ?? 0) + 1);
 
@@ -421,7 +524,7 @@ export const LightboxComponent: React.FC<IProps> = ({
         resetIntervalCallback.current();
       }
     },
-    [images, pageCallback, isSwitchingPage, index, disableAnimation, setInstant]
+    [images, pageCallback, index, disableAnimation, setInstant, startPageSwitch]
   );
 
   const firstScroll = useRef<number | null>(null);
@@ -432,6 +535,13 @@ export const LightboxComponent: React.FC<IProps> = ({
     inScrollGroup.current = false;
   }, SCROLL_ZOOM_TIMEOUT);
 
+  useEffect(() => {
+    return () => {
+      disableInstantTransition.cancel();
+      debouncedScrollReset.cancel();
+    };
+  }, [disableInstantTransition, debouncedScrollReset]);
+
   const handleKey = useCallback(
     (e: KeyboardEvent) => {
       if (e.repeat && (e.key === "ArrowRight" || e.key === "ArrowLeft"))
@@ -439,18 +549,8 @@ export const LightboxComponent: React.FC<IProps> = ({
       if (e.key === "ArrowLeft") handleLeft();
       else if (e.key === "ArrowRight") handleRight();
       else if (e.key === "Escape") close();
-      else if (
-        e.key === "d" &&
-        images[index ?? initialIndex]?.id !== undefined
-      ) {
-        const now = Date.now();
-        if (now - lastDKeyTime.current < 1000) {
-          setIsDeleteDialogOpen(true);
-        }
-        lastDKeyTime.current = now;
-      }
     },
-    [setInstant, handleLeft, handleRight, close, images, index, initialIndex]
+    [setInstant, handleLeft, handleRight, close]
   );
 
   const [clearCallback, resetCallback] = useInterval(
@@ -538,6 +638,55 @@ export const LightboxComponent: React.FC<IProps> = ({
   };
 
   const currentIndex = index === null ? initialIndex : index;
+  const currentImage: ILightboxImage | undefined = images[currentIndex];
+  const currentImageId = currentImage?.id;
+
+  function setRating(v: number | null) {
+    // Not while a page switch is in flight: the index is parked at 0 then, so
+    // this would rate an image the user isn't viewing.
+    if (isSwitchingPageRef.current) return;
+    if (currentImageId) {
+      updateImage({
+        variables: {
+          input: {
+            id: currentImageId,
+            rating100: v,
+          },
+        },
+      });
+    }
+  }
+
+  // Rating shortcuts ("r" then digit(s)) via the lightbox-scoped Mousetrap
+  // instance, reusing the same hook as the scene/image detail pages.
+  // Disabled while the delete dialog is open so it can't change the image
+  // underneath it.
+  useRatingKeybinds(
+    isVisible && !deleteTarget,
+    config?.ui.ratingSystemOptions?.type,
+    (v) => setRating(Number.isNaN(v) ? null : v),
+    lightboxMousetrap
+  );
+
+  // "d d" delete shortcut, using Mousetrap's native sequence binding (matching
+  // the rest of the app) on the lightbox-scoped instance. Rebinding on
+  // currentImageId change resets Mousetrap's own sequence tracking, so a "d"
+  // press on one image can't combine with a second "d" press after
+  // navigating to another.
+  // Unbound while the delete dialog is open so it can't retarget the dialog.
+  useEffect(() => {
+    if (!isVisible || currentImage?.id === undefined || deleteTarget) return;
+
+    lightboxMousetrap.bind("d d", () => {
+      // Not while a page switch is in flight: the index is parked at 0 then,
+      // so the shortcut would target an image the user isn't viewing.
+      if (isSwitchingPageRef.current) return;
+      setDeleteTarget(currentImage);
+    });
+    return () => {
+      lightboxMousetrap.unbind("d d");
+    };
+  }, [isVisible, currentImage, deleteTarget]);
 
   useEffect(() => {
     // Don't auto-close while images are still loading. Some entry points open
@@ -547,19 +696,31 @@ export const LightboxComponent: React.FC<IProps> = ({
     if (isLoading) return;
     if (images.length === 0) {
       close();
-    } else if (index !== null && index >= images.length) {
+    } else if (
+      !isSwitchingPageRef.current &&
+      index !== null &&
+      index >= images.length
+    ) {
+      // Same-page shrink only — e.g. the last image was deleted and findImages
+      // refetched a shorter list. While a page switch is in flight the index is
+      // transiently stale against a just-swapped, shorter page; clamping it
+      // here is what made a forward cross land on the page's *last* image. The
+      // settle effect reconciles the switch instead, so skip the clamp then.
       setIndex(images.length - 1);
     }
   }, [images.length, index, close, isLoading]);
 
   function gotoPage(imageIndex: number) {
+    // indexInPage is the chapter's explicit target; the settle effect lands on
+    // it once the new page loads, so a chapter jump lands on the right image of
+    // the new page rather than its first/last.
     const indexInPage = (imageIndex - 1) % pageSize;
     if (pageCallback) {
       const jumppage = Math.floor((imageIndex - 1) / pageSize) + 1;
       if (page !== jumppage) {
-        pageCallback({ page: jumppage });
-        oldImages.current = images;
-        setIsSwitchingPage(true);
+        startPageSwitch(indexInPage, { page: jumppage });
+        setShowChapters(false);
+        return;
       }
     }
 
@@ -748,21 +909,7 @@ export const LightboxComponent: React.FC<IProps> = ({
       return <LoadingIndicator />;
     }
 
-    const currentImage: ILightboxImage | undefined = images[currentIndex];
     const title = currentImage ? imageTitle(currentImage) : undefined;
-
-    function setRating(v: number | null) {
-      if (currentImage?.id) {
-        updateImage({
-          variables: {
-            input: {
-              id: currentImage.id,
-              rating100: v,
-            },
-          },
-        });
-      }
-    }
 
     async function onIncrementClick() {
       if (currentImage?.id === undefined) return;
@@ -891,7 +1038,7 @@ export const LightboxComponent: React.FC<IProps> = ({
           {allowNavigation && (
             <Button
               variant="link"
-              onClick={handleLeft}
+              onClick={() => handleLeft()}
               className={`${CLASSNAME_NAVBUTTON} d-none d-lg-block`}
             >
               <Icon icon={faChevronLeft} />
@@ -936,7 +1083,7 @@ export const LightboxComponent: React.FC<IProps> = ({
           {allowNavigation && (
             <Button
               variant="link"
-              onClick={handleRight}
+              onClick={() => handleRight()}
               className={`${CLASSNAME_NAVBUTTON} d-none d-lg-block`}
             >
               <Icon icon={faChevronRight} />
@@ -993,14 +1140,15 @@ export const LightboxComponent: React.FC<IProps> = ({
                   <Link
                     className="image-link"
                     to={`/images/${currentImage.id}`}
-                    onClick={() => close()}
+                    replace
+                    onClick={() => close("navigate")}
                   >
                     {title ?? ""}
                   </Link>
                   {currentImage.id !== undefined && (
                     <Button
                       className="minimal delete-button"
-                      onClick={() => setIsDeleteDialogOpen(true)}
+                      onClick={() => setDeleteTarget(currentImage)}
                       title={intl.formatMessage({ id: "actions.delete" })}
                     >
                       <Icon icon={faTrash} />
@@ -1011,7 +1159,8 @@ export const LightboxComponent: React.FC<IProps> = ({
                   <Link
                     className="image-gallery-link"
                     to={`/galleries/${currentImage.galleries[0].id}`}
-                    onClick={() => close()}
+                    replace
+                    onClick={() => close("navigate")}
                   >
                     <Icon icon={faImages} />
                     {galleryTitle(currentImage.galleries[0])}
@@ -1038,17 +1187,17 @@ export const LightboxComponent: React.FC<IProps> = ({
       onClick={handleClose}
     >
       {renderBody()}
-      {isDeleteDialogOpen && images[currentIndex]?.id !== undefined && (
+      {deleteTarget?.id !== undefined && (
         <DeleteImagesDialog
           selected={[
             {
-              id: images[currentIndex].id!,
-              visual_files: images[currentIndex].visual_files ?? [],
+              id: deleteTarget.id,
+              visual_files: deleteTarget.visual_files ?? [],
             },
           ]}
           onClose={(confirmed) => {
-            setIsDeleteDialogOpen(false);
-            if (confirmed) onDeleteImage?.(images[currentIndex].id!);
+            setDeleteTarget(null);
+            if (confirmed) onDeleteImage?.(deleteTarget.id!);
           }}
         />
       )}

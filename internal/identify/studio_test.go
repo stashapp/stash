@@ -113,7 +113,7 @@ func Test_createMissingStudio(t *testing.T) {
 				return
 			}
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("createMissingStudio() = %d, want %d", got, tt.want)
+				t.Errorf("createMissingStudio() = %v, want %v", got, tt.want)
 			}
 		})
 	}
