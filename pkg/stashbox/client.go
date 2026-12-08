@@ -5,8 +5,10 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"sync"
 
 	"github.com/Yamashou/gqlgenc/clientv2"
+	"github.com/stashapp/stash/internal/build"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/scraper"
 	"github.com/stashapp/stash/pkg/stashbox/graphql"
@@ -52,10 +54,47 @@ func setApiKeyHeader(apiKey string) clientv2.RequestInterceptor {
 	}
 }
 
-func rateLimit(n int) clientv2.RequestInterceptor {
-	perSec := float64(n) / 60
-	limiter := rate.NewLimiter(rate.Limit(perSec), 1)
+func setUserAgentHeader() clientv2.RequestInterceptor {
+	version, githash, _ := build.Version()
+	v := version
+	if v == "" {
+		v = githash
+	}
+	if v == "" {
+		v = "unknown"
+	}
+	ua := "stash/" + v
 
+	return func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
+		req.Header.Set("User-Agent", ua)
+		return next(ctx, req, gqlInfo, res)
+	}
+}
+
+var (
+	limitersMu sync.Mutex
+	limiters   = map[string]*rate.Limiter{}
+)
+
+// sharedLimiter returns the limiter for an endpoint, so all clients for the
+// same stash-box share one bucket. A changed rate updates the existing limiter.
+func sharedLimiter(endpoint string, n int) *rate.Limiter {
+	limit := rate.Limit(float64(n) / 60)
+
+	limitersMu.Lock()
+	defer limitersMu.Unlock()
+
+	l, ok := limiters[endpoint]
+	if !ok {
+		l = rate.NewLimiter(limit, 1)
+		limiters[endpoint] = l
+	} else if l.Limit() != limit {
+		l.SetLimit(limit)
+	}
+	return l
+}
+
+func rateLimit(limiter *rate.Limiter) clientv2.RequestInterceptor {
 	return func(ctx context.Context, req *http.Request, gqlInfo *clientv2.GQLRequestInfo, res interface{}, next clientv2.RequestInterceptorFunc) error {
 		if err := limiter.Wait(ctx); err != nil {
 			// should only happen if the context is canceled
@@ -83,10 +122,11 @@ func NewClient(box models.StashBox, options ...ClientOption) *Client {
 	}
 
 	authHeader := setApiKeyHeader(box.APIKey)
-	limitRequests := rateLimit(ret.maxRequestsPerMinute)
+	userAgentHeader := setUserAgentHeader()
+	limitRequests := rateLimit(sharedLimiter(box.Endpoint, ret.maxRequestsPerMinute))
 
 	client := &graphql.Client{
-		Client: clientv2.NewClient(ret.httpClient, box.Endpoint, nil, authHeader, limitRequests),
+		Client: clientv2.NewClient(ret.httpClient, box.Endpoint, nil, authHeader, userAgentHeader, limitRequests),
 	}
 
 	ret.client = client

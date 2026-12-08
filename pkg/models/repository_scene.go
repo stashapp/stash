@@ -46,7 +46,7 @@ type SceneCounter interface {
 	CountMissingOSHash(ctx context.Context) (int, error)
 	OCountByPerformerID(ctx context.Context, performerID int) (int, error)
 	OCountByGroupID(ctx context.Context, groupID int) (int, error)
-	OCountByStudioID(ctx context.Context, studioID int) (int, error)
+	OCountByStudioID(ctx context.Context, studioID int, depth int) (int, error)
 }
 
 // SceneCreator provides methods to create scenes.
@@ -114,6 +114,9 @@ type SceneReader interface {
 	PlayDuration(ctx context.Context) (float64, error)
 	GetCover(ctx context.Context, sceneID int) ([]byte, error)
 	HasCover(ctx context.Context, sceneID int) (bool, error)
+
+	FindPendingFingerprintSubmissions(ctx context.Context, endpoint string) ([]int, error)
+	CountPendingFingerprintSubmissions(ctx context.Context, endpoint string) (int, error)
 }
 
 type OHistoryWriter interface {
@@ -143,6 +146,9 @@ type SceneWriter interface {
 	SaveActivity(ctx context.Context, sceneID int, resumeTime *float64, playDuration *float64) (bool, error)
 	ResetActivity(ctx context.Context, sceneID int, resetResume bool, resetDuration bool) (bool, error)
 	CustomFieldsWriter
+
+	QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error
+	ClearFingerprintSubmissions(ctx context.Context, endpoint string, stashIDs map[int]string) error
 }
 
 // SceneReaderWriter provides all scene methods.

@@ -48,7 +48,7 @@ func (r *mutationResolver) MoveFiles(ctx context.Context, input MoveFilesInput) 
 			}
 
 			if folder == nil {
-				return fmt.Errorf("folder with id %d not found", input.DestinationFolderID)
+				return fmt.Errorf("folder with id %s not found", *input.DestinationFolderID)
 			}
 
 			if folder.ZipFileID != nil {

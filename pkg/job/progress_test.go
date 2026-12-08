@@ -116,6 +116,25 @@ func TestProgressIncrement(t *testing.T) {
 	assert.Equal(float64(1), j.Progress)
 }
 
+func TestProgressAddProcessed(t *testing.T) {
+	m := NewManager()
+	j := &Job{}
+
+	p := createProgress(m, j)
+
+	p.AddProcessed(20)
+	p.AddProcessed(20)
+
+	assert := assert.New(t)
+
+	// starts at 10 processed
+	assert.Equal(0.5, j.Progress)
+
+	p.AddProcessed(100)
+	assert.Equal(100, p.processed)
+	assert.Equal(float64(1), j.Progress)
+}
+
 func TestExecuteTask(t *testing.T) {
 	m := NewManager()
 	j := &Job{}

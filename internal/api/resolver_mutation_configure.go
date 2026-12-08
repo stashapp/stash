@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/stashapp/stash/internal/manager"
 	"github.com/stashapp/stash/internal/manager/config"
@@ -86,6 +87,13 @@ func (r *mutationResolver) setConfigFloat(key string, value *float64) {
 func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGeneralInput) (*ConfigGeneralResult, error) {
 	c := config.GetInstance()
 
+	// validate before applying any other settings
+	if input.Password != nil {
+		if err := config.ValidatePasswordLength(*input.Password); err != nil {
+			return makeConfigGeneralResult(), err
+		}
+	}
+
 	// #4709 - allow stash paths even if they do not exist, so that users may configure stash
 	// for disconnected drives or network storage.
 	existingPaths := c.GetStashPaths()
@@ -100,6 +108,7 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 				}
 			}
 			if isNew {
+				s.Path = strings.Trim(s.Path, "\"")
 				s.Path = filepath.Clean(s.Path)
 
 				// if it exists, it must be directory
@@ -289,6 +298,17 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 	r.setConfigBool(config.PreviewAudio, input.PreviewAudio)
 	r.setConfigInt(config.PreviewSegments, input.PreviewSegments)
 	r.setConfigFloat(config.PreviewSegmentDuration, input.PreviewSegmentDuration)
+	// Validate both marker-preview durations before applying either: 0 disables
+	// the ceiling, so a negative max is rejected rather than silently treated as
+	// disabled; the default is a fallback length and must be positive.
+	if input.MaxMarkerPreviewDuration != nil && *input.MaxMarkerPreviewDuration < 0 {
+		return makeConfigGeneralResult(), errors.New("maxMarkerPreviewDuration must be 0 (disabled) or a positive value")
+	}
+	if input.DefaultMarkerPreviewDuration != nil && *input.DefaultMarkerPreviewDuration <= 0 {
+		return makeConfigGeneralResult(), errors.New("defaultMarkerPreviewDuration must be a positive value")
+	}
+	r.setConfigInt(config.MaxMarkerPreviewDuration, input.MaxMarkerPreviewDuration)
+	r.setConfigInt(config.DefaultMarkerPreviewDuration, input.DefaultMarkerPreviewDuration)
 	r.setConfigString(config.PreviewExcludeStart, input.PreviewExcludeStart)
 	r.setConfigString(config.PreviewExcludeEnd, input.PreviewExcludeEnd)
 	if input.PreviewPreset != nil {
@@ -320,27 +340,29 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 		c.SetString(config.GalleryCoverRegex, *input.GalleryCoverRegex)
 	}
 
-	if input.Username != nil && *input.Username != c.GetUsername() {
-		c.SetString(config.Username, *input.Username)
-		if *input.Password == "" {
-			logger.Info("Username cleared")
-		} else {
-			logger.Info("Username changed")
-		}
-	}
-
 	if input.Password != nil {
 		// bit of a hack - check if the passed in password is the same as the stored hash
 		// and only set if they are different
 		currentPWHash := c.GetPasswordHash()
 
 		if *input.Password != currentPWHash {
+			if err := c.SetPassword(*input.Password); err != nil {
+				return makeConfigGeneralResult(), fmt.Errorf("error setting password: %w", err)
+			}
 			if *input.Password == "" {
 				logger.Info("Password cleared")
 			} else {
 				logger.Info("Password changed")
 			}
-			c.SetPassword(*input.Password)
+		}
+	}
+
+	if input.Username != nil && *input.Username != c.GetUsername() {
+		c.SetString(config.Username, *input.Username)
+		if *input.Username == "" {
+			logger.Info("Username cleared")
+		} else {
+			logger.Info("Username changed")
 		}
 	}
 

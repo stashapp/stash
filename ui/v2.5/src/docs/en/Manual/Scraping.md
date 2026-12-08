@@ -26,7 +26,6 @@ Stash provides the following built-in scrapers:
 
 | Scraper | Description |
 |---|--|
-| Freeones | `search` Performer scraper for freeones.xxx. |
 | Auto Tag | Scene, gallery and image `fragment` scrapers that matches existing performers, studio and tags using the filename. |
 
 ## Managing scrapers
@@ -43,6 +42,14 @@ These are the scraper sources maintained by the stashapp organisation:
 | Community (develop) | `https://stashapp.github.io/CommunityScrapers/develop/index.yml` | `develop` | For the develop version of stash. |
 
 Installed scrapers can be updated or uninstalled from the `Installed Scrapers` section.
+
+### URL pattern conflicts
+
+URL scrapers declare the URL patterns they can handle. If two installed scrapers declare overlapping patterns, Stash cannot reliably determine which one to use when scraping by URL, and the choice becomes effectively random. This commonly happens when a scraper is replaced or consolidated into another scraper upstream, leaving the old one still installed.
+
+When this happens, a warning icon is shown next to the affected URL patterns in the `Scrapers` section of `Settings > Metadata Providers`. Clicking the icon opens a dialog explaining the conflict and offering to uninstall one of the scrapers. When every conflicting scraper was installed from a package, the dialog highlights the ones whose installed package version is older as the more likely candidates for removal. This is only a suggestion: the package date is when that version was published, not when the scraper was replaced, so the correct choice depends on which scraper you still want to use.
+
+Stash only warns when one pattern contains another. Two patterns that overlap on only some URLs, such as a domain and an unrelated path fragment, are not detected.
 
 ### Source URLs
 
@@ -91,7 +98,9 @@ Enter the URL in the `edit` tab of an Item. If a scraper is installed that suppo
 
 ## Tagger view
 
-The Tagger view is accessed from the scenes page. It allows the user to run scrapers on all items on the current page. The Tagger presents the user with potential matches for an item from a selected stash-box instance or metadata source if supported. The user needs to select the correct metadata information to save. 
+The Tagger view is available from supported list pages. Scenes can use stash-boxes and compatible metadata scrapers. Performers, studios, and tags use a configured stash-box instance.
+
+The Tagger presents the user with potential matches for an item from a selected stash-box instance or metadata source if supported. The user needs to select the correct metadata information to save.
 
 When used in combination with stash-box, the user can optionally submit scene fingerprints to contribute to a stash-box instance. A scene fingerprint consists of any generated hashes (`phash`, `oshash`, `md5`) and the scene duration. Fingerprint submissions are associated with your stash-box account. Submitting fingerprints assists others in matching their files, because stash-box returns a count of matching user submitted fingerprints with every potential match.
 
@@ -99,8 +108,11 @@ When used in combination with stash-box, the user can optionally submit scene fi
 |---|:---:|:---:|
 | gallery | | |
 | group | | |
+| image | | |
 | performer | ✔️ | |
 | scene | ✔️ | ✔️ |
+| studio | ✔️ | |
+| tag | ✔️ | |
 
 ## Identify task
 

@@ -6,11 +6,12 @@ import React, {
   useRef,
   useState,
 } from "react";
-import videojs, { VideoJsPlayer, VideoJsPlayerOptions } from "video.js";
+import videojs from "video.js";
+import type VideoJsPlayer from "video.js/dist/types/player";
 import useScript from "src/hooks/useScript";
+// VHS can't play Stash's WebM DASH segments, so DASH still goes through dash.js
 import "videojs-contrib-dash";
 import "videojs-mobile-ui";
-import "videojs-seek-buttons";
 import { UAParser } from "ua-parser-js";
 import "./live";
 import "./PlaylistButtons";
@@ -56,7 +57,7 @@ airplay(videojs);
 chromecast(videojs);
 abLoopPlugin(window, videojs);
 
-function handleHotkeys(player: VideoJsPlayer, event: videojs.KeyboardEvent) {
+function handleHotkeys(player: VideoJsPlayer, event: globalThis.KeyboardEvent) {
   function seekStep(step: number) {
     const time = player.currentTime() + step;
     const duration = player.duration();
@@ -269,6 +270,9 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
 
     const started = useRef(false);
     const auto = useRef(false);
+    // durable autostart intent: unlike `auto`, this is not consumed by the
+    // one-shot play effect, so it survives source failover (e.g. transcode fallback)
+    const autostartIntent = useRef(false);
     const interactiveReady = useRef(false);
     const minimumPlayPercent = uiConfig?.minimumPlayPercent ?? 0;
     const trackActivity = uiConfig?.trackActivity ?? true;
@@ -330,11 +334,13 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           }
         }
       });
+
+      return () => sendSetTimestamp(() => {});
     }, [sendSetTimestamp, getPlayer]);
 
     // Initialize VideoJS player
     useEffect(() => {
-      const options: VideoJsPlayerOptions = {
+      const options = {
         id: VIDEO_PLAYER_ID,
         controls: true,
         controlBar: {
@@ -343,6 +349,10 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
             inline: false,
           },
           chaptersButton: false,
+          skipButtons: {
+            forward: 10,
+            backward: 10,
+          },
         },
         html5: {
           dash: {
@@ -369,7 +379,10 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         playsinline: true,
         techOrder: ["chromecast", "html5"],
         userActions: {
-          hotkeys: function (this: VideoJsPlayer, event) {
+          hotkeys: function (
+            this: VideoJsPlayer,
+            event: globalThis.KeyboardEvent
+          ) {
             handleHotkeys(this, event);
           },
         },
@@ -385,10 +398,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           sourceSelector: {},
           persistVolume: {},
           bigButtons: {},
-          seekButtons: {
-            forward: 10,
-            back: 10,
-          },
+          // Stash's playlist next/previous buttons, not v8's controlBar.skipButtons
           skipButtons: {},
           trackActivity: {},
           vrMenu: {},
@@ -596,7 +606,11 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       interactiveClient.pause();
 
       const isSafari = UAParser().browser.name?.includes("Safari");
-      const isLandscape = file.height && file.width && file.width > file.height;
+      const isLandscape = !!(
+        file.height &&
+        file.width &&
+        file.width > file.height
+      );
       const mobileUiOptions = {
         fullscreen: {
           enterOnRotate: true,
@@ -659,7 +673,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         return languageCode;
       }
 
-      if (scene.captions && scene.captions.length > 0) {
+      if (scene.paths.caption && scene.captions && scene.captions.length > 0) {
         const languageCode = getDefaultLanguageCode();
         let hasDefault = false;
 
@@ -675,9 +689,13 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
           if (setAsDefault) {
             hasDefault = true;
           }
+          const captionURL = new URL(scene.paths.caption, window.location.href);
+          captionURL.searchParams.set("lang", lang);
+          captionURL.searchParams.set("type", caption.caption_type);
+
           sourceSelector.addTextTrack(
             {
-              src: `${scene.paths.caption}?lang=${lang}&type=${caption.caption_type}`,
+              src: captionURL.toString(),
               kind: "captions",
               srclang: lang,
               label: label,
@@ -714,6 +732,15 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         buttonEnabled ||
         (interfaceConfig?.autostartVideo ?? false) ||
         _initialTimestamp > 0;
+      autostartIntent.current = auto.current;
+
+      // let the source selector know whether playback is intended, so it doesn't
+      // auto-start during source failover/preload (e.g. transcode fallback in Safari).
+      // uses autostartIntent (not auto) because auto is cleared by the one-shot play
+      // effect before failover occurs; started covers mid-playback source swaps.
+      sourceSelector.setShouldAutoplay(
+        () => autostartIntent.current || started.current
+      );
 
       player.ready(() => {
         player.vttThumbnails().src(scene.paths.vtt ?? null);

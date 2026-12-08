@@ -7,18 +7,20 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
+	"codeberg.org/enetx/g"
+	"codeberg.org/enetx/surf"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
-	"github.com/enetx/g"
-	"github.com/enetx/surf"
 	jsoniter "github.com/json-iterator/go"
 	"golang.org/x/net/html/charset"
 
@@ -27,13 +29,15 @@ import (
 
 const scrapeDefaultSleep = time.Second * 2
 
+var proxyAuthRE = regexp.MustCompile(`^(https?:\/\/)(([\P{Cc}]+):([\P{Cc}]+)@)?(([a-zA-Z0-9][a-zA-Z0-9.-]*)(:[0-9]{1,5})?)`)
+
 func loadURL(ctx context.Context, loadURL string, client *http.Client, def Definition, globalConfig GlobalConfig) (io.Reader, error) {
 	driverOptions := def.DriverOptions
 	if driverOptions != nil {
 		switch {
 		case driverOptions.UseCDP:
 			return urlFromCDP(ctx, loadURL, *driverOptions, globalConfig)
-		case driverOptions.UseSurf:
+		case def.usesSurf():
 			return urlFromSurf(ctx, loadURL, *driverOptions, def, globalConfig)
 		}
 	}
@@ -96,30 +100,10 @@ func loadURL(ctx context.Context, loadURL string, client *http.Client, def Defin
 // func urlFromSurf uses enetx/surf with TLS browser emulation to bypass fingerprint-based blocking.
 // this is a step down from CDP but faster and more lightweight and can succeed where CDP might fail
 func urlFromSurf(ctx context.Context, loadURL string, driverOptions scraperDriverOptions, def Definition, globalConfig GlobalConfig) (io.Reader, error) {
-	// get cookies
-	jar, err := def.jar()
+	client, jar, err := surfClient(ctx, def, globalConfig)
 	if err != nil {
-		return nil, fmt.Errorf("error creating cookie jar: %w", err)
+		return nil, err
 	}
-
-	// create client
-	builder := surf.NewClient().
-		Builder().
-		Impersonate().Chrome()
-
-	// get global proxy
-	proxyURL := globalConfig.GetProxy()
-	if proxyURL != "" {
-		builder = builder.Proxy(g.String(proxyURL))
-	}
-
-	client := builder.
-		Build().
-		Unwrap().
-		Std() // use stdlib adapter
-
-	// pass in jar directly
-	client.Jar = jar
 
 	// try to mimic normal method above
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loadURL, nil)
@@ -157,6 +141,83 @@ func urlFromSurf(ctx context.Context, loadURL string, driverOptions scraperDrive
 	bodyReader := bytes.NewReader(body)
 	printCookies(jar, def, "Jar cookies found for scraper urls")
 	return charset.NewReader(bodyReader, resp.Header.Get("Content-Type"))
+}
+
+// usesSurf reports whether loadURL fetches this scraper's pages with Surf.
+// CDP takes precedence over Surf.
+func (c Definition) usesSurf() bool {
+	return c.DriverOptions != nil && c.DriverOptions.UseSurf && !c.DriverOptions.UseCDP
+}
+
+type surfSessionKey struct{}
+
+type surfConn struct {
+	client *http.Client
+	jar    *cookiejar.Jar
+}
+
+// surfSession shares one Surf client and cookie jar per scraper between the
+// page loads and image downloads of a single scrape.
+type surfSession struct {
+	mu    sync.Mutex
+	conns map[string]surfConn // keyed by scraper ID
+}
+
+// withSurfSession scopes Surf clients created through ctx to one scrape.
+// The returned func closes the clients' idle connections.
+func withSurfSession(ctx context.Context) (context.Context, func()) {
+	s := &surfSession{conns: map[string]surfConn{}}
+	return context.WithValue(ctx, surfSessionKey{}, s), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, c := range s.conns {
+			c.client.CloseIdleConnections()
+		}
+	}
+}
+
+// surfClient returns the scrape's Surf client for def, creating it on first use.
+// Without a session in ctx it returns a new client each call.
+func surfClient(ctx context.Context, def Definition, globalConfig GlobalConfig) (*http.Client, *cookiejar.Jar, error) {
+	s, _ := ctx.Value(surfSessionKey{}).(*surfSession)
+	if s == nil {
+		return newSurfHTTPClient(def, globalConfig)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.conns[def.ID]
+	if !ok {
+		client, jar, err := newSurfHTTPClient(def, globalConfig)
+		if err != nil {
+			return nil, nil, err
+		}
+		c = surfConn{client: client, jar: jar}
+		s.conns[def.ID] = c
+	}
+	return c.client, c.jar, nil
+}
+
+func newSurfHTTPClient(def Definition, globalConfig GlobalConfig) (*http.Client, *cookiejar.Jar, error) {
+	jar, err := def.jar()
+	if err != nil {
+		return nil, nil, fmt.Errorf("error creating cookie jar: %w", err)
+	}
+
+	builder := surf.NewClient().Builder().Impersonate().Chrome()
+	if proxyURL := globalConfig.GetProxy(); proxyURL != "" {
+		builder = builder.Proxy(g.String(proxyURL))
+	}
+	// surf skips certificate verification by default
+	if globalConfig.GetScraperCertCheck() {
+		builder = builder.SecureTLS()
+	}
+
+	client := builder.Build().Unwrap().Std()
+	client.Jar = jar
+	client.Timeout = scrapeGetTimeout
+	client.CheckRedirect = checkRedirect
+	return client, jar, nil
 }
 
 // func urlFromCDP uses chrome cdp and DOM to load and process the url
@@ -376,8 +437,7 @@ func proxyUsesAuth(proxyUrl string) bool {
 	if proxyUrl == "" {
 		return false
 	}
-	reg := regexp.MustCompile(`^(https?:\/\/)(([\P{Cc}]+):([\P{Cc}]+)@)?(([a-zA-Z0-9][a-zA-Z0-9.-]*)(:[0-9]{1,5})?)`)
-	matches := reg.FindAllStringSubmatch(proxyUrl, -1)
+	matches := proxyAuthRE.FindAllStringSubmatch(proxyUrl, -1)
 	if matches != nil {
 		split := matches[0]
 		return len(split) == 0 || (len(split) > 5 && split[3] != "")
@@ -390,8 +450,7 @@ func splitProxyAuth(proxyUrl string) (string, string, string) {
 	if proxyUrl == "" {
 		return "", "", ""
 	}
-	reg := regexp.MustCompile(`^(https?:\/\/)(([\P{Cc}]+):([\P{Cc}]+)@)?(([a-zA-Z0-9][a-zA-Z0-9.-]*)(:[0-9]{1,5})?)`)
-	matches := reg.FindAllStringSubmatch(proxyUrl, -1)
+	matches := proxyAuthRE.FindAllStringSubmatch(proxyUrl, -1)
 
 	if matches != nil && len(matches[0]) > 5 {
 		split := matches[0]
