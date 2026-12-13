@@ -17,6 +17,10 @@ func TestSharedLimiter(t *testing.T) {
 	assert.Equal(t, rate.Limit(2), a.Limit(), "latest rate wins")
 	assert.Equal(t, 1, a.Burst())
 
+	scenes := sharedLimiter("https://same-host.test/graphql?type=Scene", 120)
+	movies := sharedLimiter("https://same-host.test/graphql?type=Movie", 120)
+	assert.Same(t, scenes, movies, "endpoints on the same host share a limiter")
+
 	other := sharedLimiter("https://other-limiter.test/graphql", 120)
 	assert.NotSame(t, a, other, "different endpoints get separate limiters")
 }
