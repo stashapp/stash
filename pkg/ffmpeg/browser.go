@@ -3,13 +3,19 @@ package ffmpeg
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // mkv is never listed: not all browsers (notably Safari) can play it, so mkv files are always transcoded.
-var validForH264 = []Container{Mp4}
-var validForVp8 = []Container{Webm}
-var validForVp9 = []Container{Webm}
-var validForHevc = []Container{Mp4}
+var validContainersForCodec = map[string][]Container{
+	H264: {Mp4},
+	H265: {Mp4},
+	Hevc: {Mp4},
+	Vp8:  {Webm},
+	Vp9:  {Webm},
+}
+
+// user-whitelisted codecs without specific rules (eg av1, vvc)
 var validForOtherCodecs = []Container{Mp4, Webm}
 
 var validAudioForMkv = []ProbeAudioCodec{Aac, Mp3, Vorbis, Opus}
@@ -87,26 +93,8 @@ func IsValidAudioForContainer(audio ProbeAudioCodec, format Container) bool {
 // isValidCombo checks if a codec/container combination is valid.
 // Returns true on validity, false otherwise
 func isValidCombo(codecName string, format Container) bool {
-	switch codecName {
-	case H264:
-		return isValidForContainer(format, validForH264)
-	case H265, Hevc:
-		return isValidForContainer(format, validForHevc)
-	case Vp8:
-		return isValidForContainer(format, validForVp8)
-	case Vp9:
-		return isValidForContainer(format, validForVp9)
-	default:
-		// user-whitelisted codecs without specific rules (eg av1, vvc)
-		return isValidForContainer(format, validForOtherCodecs)
+	if containers, ok := validContainersForCodec[codecName]; ok {
+		return slices.Contains(containers, format)
 	}
-}
-
-func isValidForContainer(format Container, validContainers []Container) bool {
-	for _, fmt := range validContainers {
-		if fmt == format {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(validForOtherCodecs, format)
 }
