@@ -4,6 +4,7 @@ package stashbox
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sync"
 
@@ -76,18 +77,25 @@ var (
 	limiters   = map[string]*rate.Limiter{}
 )
 
-// sharedLimiter returns the limiter for an endpoint, so all clients for the
-// same stash-box share one bucket. A changed rate updates the existing limiter.
+// sharedLimiter returns the limiter for an endpoint's host, so all clients for
+// the same server share one bucket, even when endpoints differ only by path or
+// query (e.g. ThePornDB's ?type=Scene and ?type=Movie). A changed rate updates
+// the existing limiter.
 func sharedLimiter(endpoint string, n int) *rate.Limiter {
 	limit := rate.Limit(float64(n) / 60)
+
+	key := endpoint
+	if u, err := url.Parse(endpoint); err == nil && u.Host != "" {
+		key = u.Host
+	}
 
 	limitersMu.Lock()
 	defer limitersMu.Unlock()
 
-	l, ok := limiters[endpoint]
+	l, ok := limiters[key]
 	if !ok {
 		l = rate.NewLimiter(limit, 1)
-		limiters[endpoint] = l
+		limiters[key] = l
 	} else if l.Limit() != limit {
 		l.SetLimit(limit)
 	}
