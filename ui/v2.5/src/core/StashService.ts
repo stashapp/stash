@@ -342,12 +342,26 @@ export const queryFindPerformer = (id: string) =>
     variables: { id },
   });
 
-export const useFindPerformers = (filter?: ListFilterModel) =>
+// filters used to scope the performer count fields to the content the list is
+// restricted to. When provided, the scoped_* count fields are requested.
+export interface IPerformerCountFilters {
+  scene_filter?: GQL.SceneFilterType;
+  image_filter?: GQL.ImageFilterType;
+  gallery_filter?: GQL.GalleryFilterType;
+  group_filter?: GQL.GroupFilterType;
+}
+
+export const useFindPerformers = (
+  filter?: ListFilterModel,
+  countFilters?: IPerformerCountFilters
+) =>
   GQL.useFindPerformersQuery({
     skip: filter === undefined,
     variables: {
       filter: filter?.makeFindFilter(),
       performer_filter: filter?.makeFilter(),
+      scoped_counts: countFilters !== undefined,
+      ...countFilters,
     },
   });
 
@@ -2562,6 +2576,8 @@ export const useListGalleryScrapers = () => GQL.useListGalleryScrapersQuery();
 
 export const useListImageScrapers = () => GQL.useListImageScrapersQuery();
 
+export const useScraperURLConflicts = () => GQL.useScraperUrlConflictsQuery();
+
 export const queryScrapeGallery = (scraperId: string, galleryId: string) =>
   client.query<GQL.ScrapeSingleGalleryQuery>({
     query: GQL.ScrapeSingleGalleryDocument,
@@ -2678,6 +2694,7 @@ export const scraperMutationImpactedQueries = [
   GQL.ListImageScrapersDocument,
   GQL.InstalledScraperPackagesDocument,
   GQL.InstalledScraperPackagesStatusDocument,
+  GQL.ScraperUrlConflictsDocument,
 ];
 
 export const mutateReloadScrapers = () =>
@@ -2991,9 +3008,15 @@ export const mutateMetadataGenerate = (input: GQL.GenerateMetadataInput) =>
     variables: { input },
   });
 
-export const mutateMetadataClean = (input: GQL.CleanMetadataInput) =>
-  client.mutate<GQL.MetadataCleanMutation>({
-    mutation: GQL.MetadataCleanDocument,
+export const mutateVerifyPaths = (input: GQL.VerifyPathsInput) =>
+  client.mutate<GQL.VerifyPathsMutation>({
+    mutation: GQL.VerifyPathsDocument,
+    variables: { input },
+  });
+
+export const mutatePurgeMissing = (input: GQL.PurgeMissingInput) =>
+  client.mutate<GQL.PurgeMissingMutation>({
+    mutation: GQL.PurgeMissingDocument,
     variables: { input },
   });
 
