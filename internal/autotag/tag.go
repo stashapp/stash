@@ -15,6 +15,7 @@ import (
 type SceneQueryTagUpdater interface {
 	models.SceneQueryer
 	models.TagIDLoader
+	models.LockedFieldLoader
 	models.SceneUpdater
 }
 
@@ -55,7 +56,7 @@ func (tagger *Tagger) TagScenes(ctx context.Context, p *models.Tag, paths []stri
 	t := getTagTaggers(p, aliases, tagger.Cache)
 
 	for _, tt := range t {
-		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
+		if err := tt.tagScenes(ctx, paths, rw, models.SceneLockableFieldTags, func(o *models.Scene) (bool, error) {
 			if err := o.LoadTagIDs(ctx, rw); err != nil {
 				return false, err
 			}
