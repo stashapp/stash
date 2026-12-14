@@ -34,7 +34,7 @@ An empty field can also be locked, to mark it as intentionally blank.
 
 | Feature | Behaviour |
 |---------|-----------|
-| Scene edit | Locked inputs are disabled. A field can be unlocked and changed in the same save, but re-locking it needs a separate save. |
+| Scene edit | Locked inputs are disabled. A field can be unlocked and changed in the same save. Once its value has changed, it can't be locked again until the change is saved. |
 | Editing the other side | Scenes with a locked field cannot be added to or removed from that object, eg. from a gallery's edit page. |
 | Scraping | Scraped values for locked fields are not shown or applied. |
 | [Identify](/help/Identify.md) | Locked fields are skipped and logged. The other fields are still set. |
@@ -44,7 +44,7 @@ An empty field can also be locked, to mark it as intentionally blank.
 | Bulk edit | Locked fields are skipped on the affected scenes. A warning shows how many scenes are affected, and after saving a notice shows how many scenes were skipped for each field. |
 | Merge | Locked fields on the destination scene keep their values. For locked performers, tags, groups and galleries, the destination keeps its own links and does not gain those of the merged scenes. |
 | Scanning | Galleries are not automatically linked to scenes with locked galleries. |
-| GraphQL API | `sceneUpdate` and `scenesUpdate` fail with an error if they change a locked field. A `scenesUpdate` batch fails as a whole, so clients should leave locked fields out. `bulkSceneUpdate` and `sceneMerge` skip locked fields instead, and log the skipped fields. |
+| GraphQL API | `sceneUpdate`, `scenesUpdate`, `bulkSceneUpdate` and `sceneMerge` skip changes to locked fields and log the skipped fields. The rest of the update is still applied, and the returned scene shows the saved values. |
 | Import/export | Locked fields are included in the export and restored on import. |
 
 ## Locked fields and the Organized flag
