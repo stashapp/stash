@@ -34,7 +34,7 @@ An empty field can also be locked, to mark it as intentionally blank.
 
 | Feature | Behaviour |
 |---------|-----------|
-| Scene edit | Locked inputs are disabled. A field can be unlocked, changed and re-locked in a single save. |
+| Scene edit | Locked inputs are disabled. A field can be unlocked and changed in the same save, but re-locking it needs a separate save. |
 | Editing the other side | Scenes with a locked field cannot be added to or removed from that object, eg. from a gallery's edit page. |
 | Scraping | Scraped values for locked fields are not shown or applied. |
 | [Identify](/help/Identify.md) | Locked fields are skipped and logged. The other fields are still set. |
