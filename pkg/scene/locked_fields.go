@@ -23,6 +23,14 @@ func (e *LockedFieldsError) Error() string {
 	return fmt.Sprintf("cannot change locked fields: %s", strings.Join(names, ", "))
 }
 
+// SkipLockedFields removes changes to locked fields of s from p and logs the
+// skipped fields. s must have its lock state loaded (see LoadLockState).
+func SkipLockedFields(s *models.Scene, p *models.ScenePartial, source string) {
+	if skipped := s.RemoveLockedFields(p); len(skipped) > 0 {
+		logger.Warnf("%s: skipping locked fields %v for scene %q", source, skipped, s.DisplayName())
+	}
+}
+
 type LockedFieldFinder interface {
 	models.SceneGetter
 	models.LockedFieldLoader

@@ -83,7 +83,7 @@ func (tagger *Tagger) StudioScenes(ctx context.Context, p *models.Studio, paths 
 	t := getStudioTagger(p, aliases, tagger.Cache)
 
 	for _, tt := range t {
-		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
+		if err := tt.tagScenes(ctx, paths, rw, models.SceneLockableFieldStudio, func(o *models.Scene) (bool, error) {
 			// don't set if already set
 			if o.StudioID != nil {
 				return false, nil
@@ -95,15 +95,7 @@ func (tagger *Tagger) StudioScenes(ctx context.Context, p *models.Studio, paths 
 
 			tagged := false
 			if err := txn.WithTxn(ctx, tagger.TxnManager, func(ctx context.Context) error {
-				locked, err := o.LoadIsLocked(ctx, rw, models.SceneLockableFieldStudio)
-				if err != nil {
-					return err
-				}
-				if locked {
-					return nil
-				}
-
-				_, err = rw.UpdatePartial(ctx, o.ID, scenePartial)
+				_, err := rw.UpdatePartial(ctx, o.ID, scenePartial)
 				tagged = err == nil
 				return err
 			}); err != nil {

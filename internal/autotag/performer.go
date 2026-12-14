@@ -58,15 +58,7 @@ func (tagger *Tagger) PerformerScenes(ctx context.Context, p *models.Performer, 
 	t := getPerformerTaggers(p, tagger.Cache)
 
 	for _, tt := range t {
-		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
-			locked, err := o.LoadIsLocked(ctx, rw, models.SceneLockableFieldPerformers)
-			if err != nil {
-				return false, err
-			}
-			if locked {
-				return false, nil
-			}
-
+		if err := tt.tagScenes(ctx, paths, rw, models.SceneLockableFieldPerformers, func(o *models.Scene) (bool, error) {
 			if err := o.LoadPerformerIDs(ctx, rw); err != nil {
 				return false, err
 			}

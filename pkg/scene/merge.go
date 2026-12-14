@@ -47,9 +47,7 @@ func (s *Service) Merge(ctx context.Context, sourceIDs []int, destinationID int,
 	}
 
 	// the destination keeps its own values for locked fields
-	if skipped := dest.RemoveLockedFields(&scenePartial); len(skipped) > 0 {
-		logger.Infof("Merge: keeping locked fields %v on scene %d", skipped, destinationID)
-	}
+	SkipLockedFields(dest, &scenePartial, "Merge")
 
 	sources, err := s.Repository.FindMany(ctx, sourceIDs)
 	if err != nil {

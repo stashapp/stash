@@ -210,9 +210,7 @@ func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, 
 		}
 	}
 
-	if removed := s.RemoveLockedFields(&ret.Partial); len(removed) > 0 {
-		logger.Infof("Skipping locked fields %v for %s", removed, s.DisplayName())
-	}
+	scene.SkipLockedFields(s, &ret.Partial, "Identify")
 
 	// Determine allowed genders for performer filtering
 	var allowedGenders []models.GenderEnum

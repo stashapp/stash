@@ -192,10 +192,11 @@ func (h *ScanHandler) associateExisting(ctx context.Context, existing []*models.
 func (h *ScanHandler) associateGallery(ctx context.Context, existing []*models.Scene, f models.File) error {
 	var sceneIDs []int
 	for _, s := range existing {
-		if err := s.LoadLockedFields(ctx, h.CreatorUpdater); err != nil {
+		locked, err := s.LoadIsLocked(ctx, h.CreatorUpdater, models.SceneLockableFieldGalleries)
+		if err != nil {
 			return err
 		}
-		if s.IsLocked(models.SceneLockableFieldGalleries) {
+		if locked {
 			continue
 		}
 		sceneIDs = append(sceneIDs, s.ID)
