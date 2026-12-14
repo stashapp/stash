@@ -21,7 +21,7 @@ import { IndeterminateCheckbox } from "../Shared/IndeterminateCheckbox";
 import { BulkUpdateFormGroup, BulkUpdateTextInput } from "../Shared/BulkUpdate";
 import { BulkUpdateDateInput } from "../Shared/DateInput";
 import { getDateError } from "src/utils/yup";
-import { lockableFieldMessageIDs } from "../Shared/LockFieldButton";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 interface IListOperationProps {
   selected: GQL.SlimSceneDataFragment[];
@@ -38,17 +38,14 @@ const sceneFields = [
   "production_date",
 ];
 
-// bulk input fields that map to lockable scene fields
-const lockableInputFields: [
-  keyof GQL.BulkSceneUpdateInput,
-  GQL.SceneLockableField,
-][] = [
-  ["code", GQL.SceneLockableField.Code],
-  ["details", GQL.SceneLockableField.Details],
-  ["director", GQL.SceneLockableField.Director],
-  ["date", GQL.SceneLockableField.Date],
-  ["production_date", GQL.SceneLockableField.ProductionDate],
-  ["studio_id", GQL.SceneLockableField.Studio],
+// lockable scene fields set by a single bulk input
+const lockableInputFields = [
+  GQL.SceneLockableField.Code,
+  GQL.SceneLockableField.Details,
+  GQL.SceneLockableField.Director,
+  GQL.SceneLockableField.Date,
+  GQL.SceneLockableField.ProductionDate,
+  GQL.SceneLockableField.Studio,
 ];
 
 function idsChanged(ids: GQL.BulkUpdateIds) {
@@ -129,13 +126,15 @@ export const EditScenesDialog: React.FC<IListOperationProps> = (
   // changed fields that are locked on some selected scenes, which the
   // backend skips for those scenes
   const changedLockedFields = useMemo(() => {
-    const changed = lockableInputFields
-      .filter(
-        ([key]) =>
-          updateInput[key] !== undefined &&
-          updateInput[key] !== aggregateState.state[key]
-      )
-      .map(([, field]) => field);
+    const changed = lockableInputFields.filter((field) => {
+      // these input keys are shared by the bulk update input
+      const key = sceneLockableFields[field]
+        .inputKey as keyof GQL.BulkSceneUpdateInput;
+      return (
+        updateInput[key] !== undefined &&
+        updateInput[key] !== aggregateState.state[key]
+      );
+    });
     if (idsChanged(performerIds))
       changed.push(GQL.SceneLockableField.Performers);
     if (idsChanged(tagIds)) changed.push(GQL.SceneLockableField.Tags);
@@ -162,7 +161,9 @@ export const EditScenesDialog: React.FC<IListOperationProps> = (
         { id: "toast.scenes_skipped_locked" },
         {
           count,
-          field: intl.formatMessage({ id: lockableFieldMessageIDs[field] }),
+          field: intl.formatMessage({
+            id: sceneLockableFields[field].messageID,
+          }),
         }
       );
     });

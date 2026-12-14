@@ -62,6 +62,7 @@ import {
 } from "src/components/Shared/CustomFields";
 import cloneDeep from "lodash-es/cloneDeep";
 import xor from "lodash-es/xor";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 const SceneScrapeDialog = lazyComponent(() => import("./SceneScrapeDialog"));
 const SceneQueryModal = lazyComponent(() => import("./SceneQueryModal"));
@@ -202,22 +203,6 @@ export const SceneEditPanel: React.FC<IProps> = ({
   );
 
   type InputValues = yup.InferType<typeof schema>;
-
-  // form values of the lockable fields
-  const lockFieldKeys: Record<GQL.SceneLockableField, keyof InputValues> = {
-    [GQL.SceneLockableField.Title]: "title",
-    [GQL.SceneLockableField.Code]: "code",
-    [GQL.SceneLockableField.Details]: "details",
-    [GQL.SceneLockableField.Director]: "director",
-    [GQL.SceneLockableField.Date]: "date",
-    [GQL.SceneLockableField.ProductionDate]: "production_date",
-    [GQL.SceneLockableField.Studio]: "studio_id",
-    [GQL.SceneLockableField.Urls]: "urls",
-    [GQL.SceneLockableField.Performers]: "performer_ids",
-    [GQL.SceneLockableField.Tags]: "tag_ids",
-    [GQL.SceneLockableField.Groups]: "groups",
-    [GQL.SceneLockableField.Galleries]: "gallery_ids",
-  };
 
   const [customFieldsError, setCustomFieldsError] = useState<string>();
 
@@ -447,41 +432,8 @@ export const SceneEditPanel: React.FC<IProps> = ({
   function withoutLockedFields(scraped: GQL.ScrapedScene) {
     const ret = { ...scraped };
     for (const field of formik.values.locked_fields) {
-      switch (field) {
-        case GQL.SceneLockableField.Title:
-          ret.title = null;
-          break;
-        case GQL.SceneLockableField.Code:
-          ret.code = null;
-          break;
-        case GQL.SceneLockableField.Details:
-          ret.details = null;
-          break;
-        case GQL.SceneLockableField.Director:
-          ret.director = null;
-          break;
-        case GQL.SceneLockableField.Date:
-          ret.date = null;
-          break;
-        case GQL.SceneLockableField.ProductionDate:
-          ret.production_date = null;
-          break;
-        case GQL.SceneLockableField.Studio:
-          ret.studio = null;
-          break;
-        case GQL.SceneLockableField.Urls:
-          ret.urls = null;
-          break;
-        case GQL.SceneLockableField.Performers:
-          ret.performers = null;
-          break;
-        case GQL.SceneLockableField.Tags:
-          ret.tags = null;
-          break;
-        case GQL.SceneLockableField.Groups:
-          ret.groups = null;
-          break;
-      }
+      const key = sceneLockableFields[field].scrapedKey;
+      if (key) Object.assign(ret, { [key]: null });
     }
     return ret;
   }
@@ -766,7 +718,8 @@ export const SceneEditPanel: React.FC<IProps> = ({
     if (isNew) return props;
 
     const locked = isLocked(field);
-    const key = lockFieldKeys[field];
+    // edit form keys match the update input keys
+    const key = sceneLockableFields[field].inputKey as keyof InputValues;
     // the server skips changes to a field that is locked before and after the
     // save, so a changed field that was locked must be saved before re-locking
     const relockBlocked =

@@ -34,6 +34,7 @@ import { useInitialState } from "src/hooks/state";
 import { ExternalLink } from "src/components/Shared/ExternalLink";
 import { compareScenesForSort } from "./utils";
 import { StashIDPill } from "src/components/Shared/StashID";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 const getDurationIcon = (matchPercentage: number) => {
   if (matchPercentage > 65)
@@ -236,22 +237,6 @@ const getFingerprintStatus = (
     );
 };
 
-// maps locked scene fields to the field names used by the tagger
-const taggerFieldNames: Record<GQL.SceneLockableField, string> = {
-  [GQL.SceneLockableField.Title]: "title",
-  [GQL.SceneLockableField.Code]: "code",
-  [GQL.SceneLockableField.Details]: "details",
-  [GQL.SceneLockableField.Director]: "director",
-  [GQL.SceneLockableField.Date]: "date",
-  [GQL.SceneLockableField.ProductionDate]: "production_date",
-  [GQL.SceneLockableField.Studio]: "studio",
-  [GQL.SceneLockableField.Urls]: "url",
-  [GQL.SceneLockableField.Performers]: "performers",
-  [GQL.SceneLockableField.Tags]: "tags",
-  [GQL.SceneLockableField.Groups]: "groups",
-  [GQL.SceneLockableField.Galleries]: "galleries",
-};
-
 interface IStashSearchResultProps {
   scene: IScrapedScene;
   stashScene: GQL.SlimSceneDataFragment;
@@ -326,7 +311,8 @@ const StashSearchResult: React.FC<IStashSearchResultProps> = ({
 
   // locked fields are never changed by the tagger
   const lockedFields = useMemo(
-    () => stashScene.locked_fields.map((f) => taggerFieldNames[f]),
+    () =>
+      stashScene.locked_fields.map((f) => sceneLockableFields[f].taggerName),
     [stashScene.locked_fields]
   );
 

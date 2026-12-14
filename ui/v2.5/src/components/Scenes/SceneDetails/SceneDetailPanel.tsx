@@ -10,7 +10,7 @@ import { DirectorLink } from "src/components/Shared/Link";
 import { CustomFields } from "src/components/Shared/CustomFields";
 import { Icon } from "src/components/Shared/Icon";
 import { faLock } from "@fortawesome/free-solid-svg-icons";
-import { lockableFieldMessageIDs } from "src/components/Shared/LockFieldButton";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 interface ISceneDetailProps {
   scene: GQL.SceneDataFragment;
@@ -84,7 +84,7 @@ export const SceneDetailPanel: React.FC<ISceneDetailProps> = (props) => {
   function renderLockedFields() {
     if (props.scene.locked_fields.length === 0) return;
     const names = props.scene.locked_fields.map((f) =>
-      intl.formatMessage({ id: lockableFieldMessageIDs[f] })
+      intl.formatMessage({ id: sceneLockableFields[f].messageID })
     );
     return (
       <h6 className="scene-locked-fields">
