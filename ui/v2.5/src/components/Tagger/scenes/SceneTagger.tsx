@@ -114,7 +114,8 @@ export const Tagger: React.FC<ITaggerProps> = ({
     loadingMulti,
     multiError,
     submitFingerprints,
-    pendingFingerprints,
+    pendingFingerprintCount,
+    submittingFingerprints,
   } = useContext(TaggerStateContext);
   const [showConfig, setShowConfig] = useState(false);
   const [hideUnmatched, setHideUnmatched] = useState(false);
@@ -198,17 +199,17 @@ export const Tagger: React.FC<ITaggerProps> = ({
   }
 
   function maybeRenderSubmitFingerprintsButton() {
-    if (pendingFingerprints.length) {
+    if (pendingFingerprintCount) {
       return (
         <OperationButton
           className="ml-1"
           operation={submitFingerprints}
-          disabled={loading || loadingMulti}
+          disabled={loading || loadingMulti || submittingFingerprints}
         >
           <span>
             <FormattedMessage
               id="component_tagger.verb_submit_fp"
-              values={{ fpCount: pendingFingerprints.length }}
+              values={{ fpCount: pendingFingerprintCount }}
             />
           </span>
         </OperationButton>

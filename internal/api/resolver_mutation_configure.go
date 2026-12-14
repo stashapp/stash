@@ -87,6 +87,13 @@ func (r *mutationResolver) setConfigFloat(key string, value *float64) {
 func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGeneralInput) (*ConfigGeneralResult, error) {
 	c := config.GetInstance()
 
+	// validate before applying any other settings
+	if input.Password != nil {
+		if err := config.ValidatePasswordLength(*input.Password); err != nil {
+			return makeConfigGeneralResult(), err
+		}
+	}
+
 	// #4709 - allow stash paths even if they do not exist, so that users may configure stash
 	// for disconnected drives or network storage.
 	existingPaths := c.GetStashPaths()
@@ -307,6 +314,12 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 	if input.PreviewPreset != nil {
 		c.SetString(config.PreviewPreset, input.PreviewPreset.String())
 	}
+	if err := setVideoCodec(c, config.PreviewCodec, input.PreviewCodec, c.GetPreviewCodec(), manager.IsGeneratedVideoCodecSupported); err != nil {
+		return makeConfigGeneralResult(), err
+	}
+	if err := setVideoCodec(c, config.TranscodeCodec, input.TranscodeCodec, c.GetTranscodeCodec(), manager.IsGeneratedVideoCodecSupported); err != nil {
+		return makeConfigGeneralResult(), err
+	}
 	r.setConfigBool(config.UseCustomSpriteInterval, input.UseCustomSpriteInterval)
 	r.setConfigFloat(config.SpriteInterval, input.SpriteInterval)
 	r.setConfigInt(config.MinimumSprites, input.MinimumSprites)
@@ -333,27 +346,29 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 		c.SetString(config.GalleryCoverRegex, *input.GalleryCoverRegex)
 	}
 
-	if input.Username != nil && *input.Username != c.GetUsername() {
-		c.SetString(config.Username, *input.Username)
-		if *input.Password == "" {
-			logger.Info("Username cleared")
-		} else {
-			logger.Info("Username changed")
-		}
-	}
-
 	if input.Password != nil {
 		// bit of a hack - check if the passed in password is the same as the stored hash
 		// and only set if they are different
 		currentPWHash := c.GetPasswordHash()
 
 		if *input.Password != currentPWHash {
+			if err := c.SetPassword(*input.Password); err != nil {
+				return makeConfigGeneralResult(), fmt.Errorf("error setting password: %w", err)
+			}
 			if *input.Password == "" {
 				logger.Info("Password cleared")
 			} else {
 				logger.Info("Password changed")
 			}
-			c.SetPassword(*input.Password)
+		}
+	}
+
+	if input.Username != nil && *input.Username != c.GetUsername() {
+		c.SetString(config.Username, *input.Username)
+		if *input.Username == "" {
+			logger.Info("Username cleared")
+		} else {
+			logger.Info("Username changed")
 		}
 	}
 
@@ -420,6 +435,10 @@ func (r *mutationResolver) ConfigureGeneral(ctx context.Context, input ConfigGen
 
 	if input.PythonPath != nil {
 		r.setConfigString(config.PythonPath, input.PythonPath)
+	}
+
+	if input.TranscodeSkipCodecs != nil {
+		c.SetInterface(config.TranscodeSkipCodecs, input.TranscodeSkipCodecs)
 	}
 
 	if input.TranscodeInputArgs != nil {
@@ -739,4 +758,17 @@ func (r *mutationResolver) ConfigurePlugin(ctx context.Context, pluginID string,
 	}
 
 	return c.GetPluginConfiguration(pluginID), nil
+}
+
+// setVideoCodec stores a generated video codec setting, rejecting one the configured ffmpeg can't encode.
+// It only validates on change, so a stored codec that ffmpeg later lost doesn't block every other save.
+func setVideoCodec(c *config.Config, key string, v *models.GeneratedVideoCodec, current models.GeneratedVideoCodec, supported func(models.GeneratedVideoCodec) bool) error {
+	if v == nil || *v == current {
+		return nil
+	}
+	if !supported(*v) {
+		return fmt.Errorf("%s %s is not supported by the configured ffmpeg", key, *v)
+	}
+	c.SetString(key, v.String())
+	return nil
 }

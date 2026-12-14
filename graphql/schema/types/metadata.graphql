@@ -10,6 +10,8 @@ input GenerateMetadataInput {
   transcodes: Boolean
   "Generate transcodes even if not required"
   forceTranscodes: Boolean
+  "Codec for generated transcodes. Defaults to the configured transcode codec"
+  transcodeCodec: GeneratedVideoCodec
   "Generate video phashes during scan"
   phashes: Boolean
   interactiveHeatmapsSpeeds: Boolean
@@ -44,6 +46,8 @@ input GeneratePreviewOptionsInput {
   previewExcludeEnd: String
   "Preset when generating preview"
   previewPreset: PreviewPreset
+  "Codec for previews and marker previews. Defaults to the configured preview codec"
+  previewCodec: GeneratedVideoCodec
 }
 
 type GenerateMetadataOptions {
@@ -165,6 +169,34 @@ type ScanMetadataOptions {
   scanGenerateThumbnails: Boolean!
   "Generate image clip previews during scan"
   scanGenerateClipPreviews: Boolean!
+}
+
+input VerifyPathsInput {
+  paths: [String!]
+
+  """
+  Check zip file contents when checking the existence of files.
+  This can significantly slow down the process, but will ensure removed files within zip files are detected.
+  Only necessary where users modify zip files contents.
+  Defaults to false.
+  """
+  checkZipFileContents: Boolean
+
+  "If true, only logs missing files to the log file and does not make any changes"
+  dryRun: Boolean
+
+  "If true, removes any missing files from the database"
+  purgeMissing: Boolean
+}
+
+input PurgeMissingInput {
+  paths: [String!]
+
+  "If provided, only purge files that have been missing since before this time"
+  missingSinceBefore: Timestamp
+
+  "If true, only logs actions that will be taken to the log file and does not make any changes"
+  dryRun: Boolean
 }
 
 input CleanMetadataInput {

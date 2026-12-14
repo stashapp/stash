@@ -35,7 +35,37 @@ func (r *mutationResolver) SubmitStashBoxFingerprints(ctx context.Context, input
 		return false, err
 	}
 
-	return client.SubmitFingerprints(ctx, scenes)
+	return client.SubmitFingerprintsIndividually(ctx, scenes)
+}
+
+func (r *mutationResolver) QueueStashBoxFingerprints(ctx context.Context, input StashBoxFingerprintSubmissionInput) (bool, error) {
+	b, err := resolveStashBox(input.StashBoxIndex, input.StashBoxEndpoint)
+	if err != nil {
+		return false, err
+	}
+
+	ids, err := stringslice.StringSliceToIntSlice(input.SceneIds)
+	if err != nil {
+		return false, err
+	}
+
+	if err := r.withTxn(ctx, func(ctx context.Context) error {
+		return r.repository.Scene.QueueFingerprintSubmissions(ctx, b.Endpoint, ids)
+	}); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func (r *mutationResolver) SubmitStashBoxPendingFingerprints(ctx context.Context, stashBoxEndpoint string) (string, error) {
+	b, err := resolveStashBox(nil, &stashBoxEndpoint)
+	if err != nil {
+		return "", err
+	}
+
+	jobID := manager.GetInstance().SubmitStashBoxPendingFingerprints(ctx, b)
+	return strconv.Itoa(jobID), nil
 }
 
 func (r *mutationResolver) StashBoxBatchPerformerTag(ctx context.Context, input manager.StashBoxBatchTagInput) (string, error) {

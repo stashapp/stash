@@ -193,6 +193,14 @@ mutation SubmitFingerprint($input: FingerprintSubmission!) {
   submitFingerprint(input: $input)
 }
 
+mutation SubmitFingerprints($input: [FingerprintBatchSubmission!]!) {
+  submitFingerprints(input: $input) {
+    hash
+    scene_id
+    error
+  }
+}
+
 query Me {
   me {
     name

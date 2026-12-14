@@ -81,6 +81,7 @@ const (
 
 	MaxTranscodeSize          = "max_transcode_size"
 	MaxStreamingTranscodeSize = "max_streaming_transcode_size"
+	TranscodeSkipCodecs       = "transcode_skip_codecs"
 
 	// ffmpeg extra args options
 	TranscodeInputArgs      = "ffmpeg.transcode.input_args"
@@ -107,6 +108,8 @@ const (
 	spriteScreenshotSizeDefault = 160
 
 	PreviewPreset                 = "preview_preset"
+	PreviewCodec                  = "preview_codec"
+	TranscodeCodec                = "transcode_codec"
 	TranscodeHardwareAcceleration = "ffmpeg.hardware_acceleration"
 
 	SequentialScanning        = "sequential_scanning"
@@ -328,6 +331,8 @@ var (
 	defaultImageExtensions   = []string{"png", "jpg", "jpeg", "gif", "webp", "avif", "jxl"}
 	defaultGalleryExtensions = []string{"zip", "cbz"}
 	defaultMenuItems         = []string{"scenes", "images", "groups", "markers", "galleries", "performers", "studios", "tags"}
+	// only h264 plays in every browser
+	defaultTranscodeSkipCodecs = []string{"h264"}
 )
 
 type MissingConfigError struct {
@@ -507,7 +512,7 @@ func (i *Config) set(key string, value interface{}) {
 
 	// test for nil interface as well
 	refVal := reflect.ValueOf(value)
-	if refVal.Kind() == reflect.Ptr && refVal.IsNil() {
+	if refVal.Kind() == reflect.Pointer && refVal.IsNil() {
 		return
 	}
 
@@ -527,13 +532,20 @@ func (i *Config) setDefault(key string, value interface{}) {
 	}
 }
 
-func (i *Config) SetPassword(value string) {
+func (i *Config) SetPassword(value string) error {
 	// if blank, don't bother hashing; we want it to be blank
 	if value == "" {
 		i.SetString(Password, "")
-	} else {
-		i.SetString(Password, hashPassword(value))
+		return nil
 	}
+
+	hash, err := hashPassword(value)
+	if err != nil {
+		return err
+	}
+
+	i.SetString(Password, hash)
+	return nil
 }
 
 func (i *Config) Write() error {
@@ -704,8 +716,6 @@ func (i *Config) getStringMapString(key string) map[string]string {
 // GetSFW returns true if SFW mode is enabled.
 // Default performer images are changed to more agnostic images when enabled.
 func (i *Config) GetSFWContentMode() bool {
-	i.RLock()
-	defer i.RUnlock()
 	return i.getBool(SFWContentMode)
 }
 
@@ -757,7 +767,16 @@ func (i *Config) GetExtraBlobsPaths() []string {
 }
 
 func (i *Config) GetBlobsStorage() BlobsStorageType {
-	ret := BlobsStorageType(i.getString(BlobsStorage))
+	i.RLock()
+	defer i.RUnlock()
+
+	return i.getBlobsStorage()
+}
+
+// getBlobsStorage is GetBlobsStorage without locking, for use by methods that
+// already hold the lock. Assumes read lock held.
+func (i *Config) getBlobsStorage() BlobsStorageType {
+	ret := BlobsStorageType(i.forKey(BlobsStorage).String(BlobsStorage))
 
 	if !ret.IsValid() {
 		// default to database storage
@@ -1122,6 +1141,24 @@ func (i *Config) GetPreviewPreset() models.PreviewPreset {
 	return models.PreviewPreset(ret)
 }
 
+// GetPreviewCodec returns the codec for generated previews and marker previews. Defaults to H264.
+func (i *Config) GetPreviewCodec() models.GeneratedVideoCodec {
+	return getGeneratedVideoCodec(i.getString(PreviewCodec))
+}
+
+// GetTranscodeCodec returns the codec for generated transcodes. Defaults to H264.
+func (i *Config) GetTranscodeCodec() models.GeneratedVideoCodec {
+	return getGeneratedVideoCodec(i.getString(TranscodeCodec))
+}
+
+func getGeneratedVideoCodec(v string) models.GeneratedVideoCodec {
+	ret := models.GeneratedVideoCodec(v)
+	if !ret.IsValid() {
+		return models.GeneratedVideoCodecH264
+	}
+	return ret
+}
+
 func (i *Config) GetTranscodeHardwareAcceleration() bool {
 	return i.getBool(TranscodeHardwareAcceleration)
 }
@@ -1161,6 +1198,23 @@ func (i *Config) GetMaxStreamingTranscodeSize() models.StreamingResolutionEnum {
 	}
 
 	return models.StreamingResolutionEnum(ret)
+}
+
+// GetTranscodeSkipCodecs returns the video codecs for which generated
+// transcodes are skipped. Defaults to h264.
+func (i *Config) GetTranscodeSkipCodecs() []string {
+	var ret []string
+	for _, c := range i.getStringSlice(TranscodeSkipCodecs) {
+		if c = strings.ToLower(strings.TrimSpace(c)); c != "" {
+			ret = append(ret, c)
+		}
+	}
+
+	if len(ret) == 0 {
+		return defaultTranscodeSkipCodecs
+	}
+
+	return ret
 }
 
 func (i *Config) GetTranscodeInputArgs() []string {
@@ -1220,10 +1274,29 @@ func (i *Config) HasCredentials() bool {
 	return username != "" && pwHash != ""
 }
 
-func hashPassword(password string) string {
-	hash, _ := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+// bcrypt rejects passwords longer than 72 bytes
+const maxPasswordBytes = 72
 
-	return string(hash)
+// ValidatePasswordLength returns an error if password exceeds bcrypt's byte limit.
+func ValidatePasswordLength(password string) error {
+	if len(password) > maxPasswordBytes {
+		return fmt.Errorf("password exceeds the %d-byte limit", maxPasswordBytes)
+	}
+
+	return nil
+}
+
+func hashPassword(password string) (string, error) {
+	if err := ValidatePasswordLength(password); err != nil {
+		return "", err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		return "", fmt.Errorf("error hashing password: %w", err)
+	}
+
+	return string(hash), nil
 }
 
 func (i *Config) ValidateCredentials(username string, password string) bool {
@@ -1948,7 +2021,7 @@ func (i *Config) Validate() error {
 		}
 	}
 
-	if i.GetBlobsStorage() == BlobStorageTypeFilesystem && i.forKey(BlobsPath).String(BlobsPath) == "" {
+	if i.getBlobsStorage() == BlobStorageTypeFilesystem && i.forKey(BlobsPath).String(BlobsPath) == "" {
 		return MissingConfigError{
 			missingFields: []string{BlobsPath},
 		}
