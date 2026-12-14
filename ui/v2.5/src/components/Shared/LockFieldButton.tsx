@@ -8,6 +8,8 @@ import { Icon } from "./Icon";
 
 export interface ILockContext {
   locked: boolean;
+  // set when the field can't be locked yet
+  disabled?: boolean;
   fieldName: string;
   onToggle: () => void;
 }
@@ -28,9 +30,15 @@ export const LockFieldButton: React.FC = () => {
   const lock = useContext(LockContext);
   if (!lock) return null;
 
-  const { locked, fieldName, onToggle } = lock;
+  const { locked, disabled, fieldName, onToggle } = lock;
   const title = intl.formatMessage(
-    { id: locked ? "actions.unlock_field" : "actions.lock_field" },
+    {
+      id: locked
+        ? "actions.unlock_field"
+        : disabled
+        ? "actions.lock_field_save_first"
+        : "actions.lock_field",
+    },
     { field: fieldName }
   );
 
@@ -45,6 +53,7 @@ export const LockFieldButton: React.FC = () => {
       title={title}
       aria-label={title}
       aria-pressed={locked}
+      disabled={disabled}
       onClick={onToggle}
       onMouseDown={stopPropagation}
       onTouchEnd={stopPropagation}

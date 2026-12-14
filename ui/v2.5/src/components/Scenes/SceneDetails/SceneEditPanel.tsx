@@ -203,6 +203,22 @@ export const SceneEditPanel: React.FC<IProps> = ({
 
   type InputValues = yup.InferType<typeof schema>;
 
+  // form values of the lockable fields
+  const lockFieldKeys: Record<GQL.SceneLockableField, keyof InputValues> = {
+    [GQL.SceneLockableField.Title]: "title",
+    [GQL.SceneLockableField.Code]: "code",
+    [GQL.SceneLockableField.Details]: "details",
+    [GQL.SceneLockableField.Director]: "director",
+    [GQL.SceneLockableField.Date]: "date",
+    [GQL.SceneLockableField.ProductionDate]: "production_date",
+    [GQL.SceneLockableField.Studio]: "studio_id",
+    [GQL.SceneLockableField.Urls]: "urls",
+    [GQL.SceneLockableField.Performers]: "performer_ids",
+    [GQL.SceneLockableField.Tags]: "tag_ids",
+    [GQL.SceneLockableField.Groups]: "groups",
+    [GQL.SceneLockableField.Galleries]: "gallery_ids",
+  };
+
   const [customFieldsError, setCustomFieldsError] = useState<string>();
 
   function getInput(values: InputValues) {
@@ -749,10 +765,20 @@ export const SceneEditPanel: React.FC<IProps> = ({
   ): FieldProps {
     if (isNew) return props;
 
+    const locked = isLocked(field);
+    const key = lockFieldKeys[field];
+    // the server skips changes to a field that is locked before and after the
+    // save, so a changed field that was locked must be saved before re-locking
+    const relockBlocked =
+      !locked &&
+      initialValues.locked_fields.includes(field) &&
+      !isEqual(formik.values[key], initialValues[key]);
+
     return {
       ...props,
       lock: {
-        locked: isLocked(field),
+        locked,
+        disabled: relockBlocked,
         onToggle: () =>
           formik.setFieldValue(
             "locked_fields",

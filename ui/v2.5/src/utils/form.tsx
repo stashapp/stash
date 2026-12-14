@@ -90,6 +90,7 @@ type Formik<V extends FormikValues> = ReturnType<typeof useFormik<V>>;
 
 interface ILockProps {
   locked: boolean;
+  disabled?: boolean;
   onToggle: () => void;
 }
 

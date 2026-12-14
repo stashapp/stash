@@ -76,6 +76,7 @@
     "load": "Load",
     "load_filter": "Load filter",
     "lock_field": "Lock {field}",
+    "lock_field_save_first": "Save the change to {field} before locking it again",
     "logout": "Log out",
     "make_primary": "Make Primary",
     "merge": "Merge",
