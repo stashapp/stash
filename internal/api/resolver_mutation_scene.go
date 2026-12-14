@@ -292,7 +292,7 @@ func (r *mutationResolver) sceneUpdate(ctx context.Context, input models.SceneUp
 
 	// locked fields are skipped, the rest of the update still applies
 	if removed := originalScene.RemoveLockedFields(updatedScene); len(removed) > 0 {
-		logger.Infof("Scene update: skipping locked fields %v for scene %d", removed, sceneID)
+		logger.Warnf("Scene update: skipping locked fields %v for scene %d", removed, sceneID)
 	}
 
 	// ensure that title is set where scene has no file
@@ -466,7 +466,7 @@ func (r *mutationResolver) BulkSceneUpdate(ctx context.Context, input BulkSceneU
 			// bulk edits skip locked fields rather than failing the whole batch
 			partial := updatedScene
 			if removed := original.RemoveLockedFields(&partial); len(removed) > 0 {
-				logger.Infof("Bulk update: skipping locked fields %v for scene %d", removed, sceneID)
+				logger.Warnf("Bulk update: skipping locked fields %v for scene %d", removed, sceneID)
 			}
 
 			updated, err := qb.UpdatePartial(ctx, sceneID, partial)
