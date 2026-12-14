@@ -36,8 +36,8 @@ export const LockFieldButton: React.FC = () => {
       id: locked
         ? "actions.unlock_field"
         : disabled
-        ? "actions.lock_field_save_first"
-        : "actions.lock_field",
+          ? "actions.lock_field_save_first"
+          : "actions.lock_field",
     },
     { field: fieldName }
   );
