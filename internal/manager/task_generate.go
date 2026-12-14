@@ -74,7 +74,7 @@ type GenerateJob struct {
 	fileNamingAlgo models.HashAlgorithm
 	previewCodec   models.GeneratedVideoCodec
 	transcodeCodec models.GeneratedVideoCodec
-	// set when ffmpeg can't encode previewCodec; image previews are unaffected
+	// set when ffmpeg can't encode previewCodec; image previews still run where a video preview already exists
 	skipVideoPreviews bool
 
 	totals totalsGenerate

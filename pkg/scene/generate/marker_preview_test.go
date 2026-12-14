@@ -157,7 +157,7 @@ func TestMarkerPreviewPreset(t *testing.T) {
 		"":                             "veryslow",
 		models.GeneratedVideoCodecH264: "veryslow",
 		models.GeneratedVideoCodecHevc: "slow",
-		models.GeneratedVideoCodecAv1:  "veryslow",
+		models.GeneratedVideoCodecAv1:  "slow",
 	} {
 		if got := markerPreviewPreset(codec); got != want {
 			t.Errorf("markerPreviewPreset(%q) = %q, want %q", codec, got, want)

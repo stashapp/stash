@@ -114,25 +114,19 @@ func TestGenerateJobResolveCodecs(t *testing.T) {
 		assert.True(t, j.input.MarkerScreenshots)
 		assert.True(t, j.input.Transcodes)
 
-		// image previews don't use the video encoder, so they must still be queued
+		// the image preview is cut from the video preview; with none on disk (no hash) it is not queued
 		db := mocks.NewDatabase()
 		db.SceneMarker.On("FindBySceneID", mock.Anything, scene.ID).Return([]*models.SceneMarker{}, nil)
 		j.repository = db.Repository()
 		queue := make(chan Task, 10)
 		j.queueSceneJobs(context.Background(), nil, scene, queue)
 		close(queue)
-		var preview *GeneratePreviewTask
 		for task := range queue {
-			if p, ok := task.(*GeneratePreviewTask); ok {
-				preview = p
-			}
-		}
-		if assert.NotNil(t, preview, "image preview task queued") {
-			assert.False(t, preview.VideoPreview)
-			assert.True(t, preview.ImagePreview)
+			_, isPreview := task.(*GeneratePreviewTask)
+			assert.False(t, isPreview, "no preview task without a source video preview")
 		}
 		assert.Equal(t, int64(0), j.totals.previews)
-		assert.Equal(t, int64(1), j.totals.imagePreviews)
+		assert.Equal(t, int64(0), j.totals.imagePreviews)
 	})
 
 	t.Run("unsupported transcode codec skips transcodes only", func(t *testing.T) {

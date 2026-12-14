@@ -87,9 +87,10 @@ func (g Generator) MarkerPreviewVideo(ctx context.Context, input string, hash st
 }
 
 // markerPreviewPreset returns the fixed (not user-configurable) preset for marker previews.
-// x265 veryslow is ~10x slower than x264 veryslow (33s vs 3s per 20s clip), so HEVC uses slow.
+// x265 veryslow is ~10x slower than x264 veryslow (33s vs 3s per 20s clip), and SVT-AV1's
+// veryslow mapping (preset 4) is similarly slow, so only H.264 keeps veryslow.
 func markerPreviewPreset(codec models.GeneratedVideoCodec) string {
-	if codec == models.GeneratedVideoCodecHevc {
+	if codec == models.GeneratedVideoCodecHevc || codec == models.GeneratedVideoCodecAv1 {
 		return "slow"
 	}
 	return "veryslow"
