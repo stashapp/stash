@@ -23,15 +23,6 @@ func (e *LockedFieldsError) Error() string {
 	return fmt.Sprintf("cannot change locked fields: %s", strings.Join(names, ", "))
 }
 
-// CheckLockedFields returns a LockedFieldsError if partial would change a locked field.
-// s must have its lock state loaded.
-func CheckLockedFields(s *models.Scene, partial models.ScenePartial) error {
-	if v := s.LockViolations(partial); len(v) > 0 {
-		return &LockedFieldsError{Fields: v}
-	}
-	return nil
-}
-
 type LockedFieldFinder interface {
 	models.SceneGetter
 	models.LockedFieldLoader

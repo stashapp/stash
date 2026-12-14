@@ -290,8 +290,9 @@ func (r *mutationResolver) sceneUpdate(ctx context.Context, input models.SceneUp
 		return nil, err
 	}
 
-	if err := scene.CheckLockedFields(originalScene, *updatedScene); err != nil {
-		return nil, err
+	// locked fields are skipped, the rest of the update still applies
+	if removed := originalScene.RemoveLockedFields(updatedScene); len(removed) > 0 {
+		logger.Infof("Scene update: skipping locked fields %v for scene %d", removed, sceneID)
 	}
 
 	// ensure that title is set where scene has no file
