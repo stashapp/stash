@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 
 	"github.com/stashapp/stash/pkg/logger"
 )
@@ -19,8 +20,8 @@ func SetLocalRequest(r *http.Request) *http.Request {
 		return r
 	}
 
-	ip := net.ParseIP(host)
-	if ip == nil {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
 		logger.Errorf("Error parsing IP address: %s", host)
 		return r
 	}
