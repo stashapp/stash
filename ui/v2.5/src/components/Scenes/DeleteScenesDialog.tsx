@@ -1,13 +1,16 @@
 import React, { useState } from "react";
 import { Form } from "react-bootstrap";
-import { useScenesDestroy } from "src/core/StashService";
+import {
+  useFindScenesAssociatedFiles,
+  useScenesDestroy,
+} from "src/core/StashService";
 import * as GQL from "src/core/generated-graphql";
 import { ModalComponent } from "src/components/Shared/Modal";
+import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { useToast } from "src/hooks/Toast";
 import { useConfigurationContext } from "src/hooks/Config";
 import { FormattedMessage, useIntl } from "react-intl";
 import { faTrashAlt } from "@fortawesome/free-solid-svg-icons";
-import { objectPath } from "src/core/files";
 
 interface IDeleteSceneDialogProps {
   selected: GQL.SlimSceneDataFragment[];
@@ -70,28 +73,32 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
     setIsDeleting(false);
   }
 
-  function funscriptPath(sp: string) {
-    const extIndex = sp.lastIndexOf(".");
-    if (extIndex !== -1) {
-      return sp.substring(0, extIndex + 1) + "funscript";
-    }
-
-    return sp;
-  }
+  // associated files (funscripts, subtitles) are only known to the server
+  const { data: associatedData, loading: associatedLoading } =
+    useFindScenesAssociatedFiles(
+      props.selected.map((s) => Number(s.id)),
+      !deleteFile
+    );
 
   function maybeRenderDeleteFileAlert() {
     if (!deleteFile) {
       return;
     }
 
+    const associatedFiles = new Map<string, string[]>();
+    for (const s of associatedData?.findScenes.scenes ?? []) {
+      for (const f of s.files) {
+        associatedFiles.set(f.id, f.associated_files);
+      }
+    }
+
     const deletedFiles: string[] = [];
 
     props.selected.forEach((s) => {
-      const paths = s.files.map((f) => f.path);
-      deletedFiles.push(...paths);
-      if (s.interactive && s.files.length) {
-        deletedFiles.push(funscriptPath(objectPath(s)));
-      }
+      s.files.forEach((f) => {
+        deletedFiles.push(f.path);
+        deletedFiles.push(...(associatedFiles.get(f.id) ?? []));
+      });
     });
 
     const deleteTrashPath = config?.general.deleteTrashPath;
@@ -115,6 +122,12 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
           {deletedFiles.slice(0, 5).map((s) => (
             <li key={s}>{s}</li>
           ))}
+          {associatedLoading && (
+            <li>
+              {intl.formatMessage({ id: "loading.generic" })}
+              <LoadingIndicator inline small message="" />
+            </li>
+          )}
           {deletedFiles.length > 5 && (
             <FormattedMessage
               values={{
@@ -154,7 +167,7 @@ export const DeleteScenesDialog: React.FC<IDeleteSceneDialogProps> = (
           id="delete-file"
           checked={deleteFile}
           label={intl.formatMessage({
-            id: "actions.delete_file_and_funscript",
+            id: "actions.delete_file_funscript_and_subtitles",
           })}
           onChange={() => setDeleteFile(!deleteFile)}
         />
