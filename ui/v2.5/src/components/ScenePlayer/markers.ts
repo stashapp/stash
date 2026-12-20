@@ -31,12 +31,14 @@ class MarkersPlugin extends (videojs.getPlugin("plugin") as typeof Plugin) {
       tooltip.className = "vjs-marker-tooltip";
       tooltip.style.visibility = "hidden";
 
-      const playerEl = player.el()
+      const playerEl = player.el();
       if (!playerEl) {
         return;
       }
-      
-      const parent = playerEl.querySelector(".vjs-progress-holder .vjs-mouse-display");
+
+      const parent = playerEl.querySelector(
+        ".vjs-progress-holder .vjs-mouse-display"
+      );
       if (parent) parent.appendChild(tooltip);
       this.markerTooltip = tooltip;
 
