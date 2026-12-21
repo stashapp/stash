@@ -57,6 +57,7 @@ const sortByOptions = [
   "perceptual_similarity",
   "performer_age",
   "studio",
+  "marker_count",
   ...MediaSortByOptions,
 ]
   .map(ListFilterOptions.createSortBy)
