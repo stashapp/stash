@@ -24,13 +24,83 @@ type SceneRelationships struct {
 	PerformerFinder PerformerFinder
 	TagFinder       models.TagNameFinder
 	StudioFinder    StudioFinder
+
+	// Cache is optional. If set, matching results are cached, so that the same
+	// entities are not queried repeatedly.
+	Cache *LookupCache
+}
+
+func storedIDString(id *int) *string {
+	if id == nil {
+		return nil
+	}
+
+	ret := strconv.Itoa(*id)
+	return &ret
+}
+
+func (r SceneRelationships) matchStudio(ctx context.Context, s *models.ScrapedStudio, endpoint string) error {
+	if r.Cache != nil {
+		if id, found := r.Cache.Studio(endpoint, s.RemoteSiteID, s.Name); found {
+			s.StoredID = storedIDString(id)
+			return nil
+		}
+	}
+
+	if err := ScrapedStudio(ctx, r.StudioFinder, s, endpoint); err != nil {
+		return err
+	}
+
+	if r.Cache != nil {
+		r.Cache.SetStudio(endpoint, s)
+	}
+
+	return nil
+}
+
+func (r SceneRelationships) matchPerformer(ctx context.Context, p *models.ScrapedPerformer, endpoint string) error {
+	if r.Cache != nil {
+		if id, found := r.Cache.Performer(endpoint, p.RemoteSiteID, p.Name); found {
+			p.StoredID = storedIDString(id)
+			return nil
+		}
+	}
+
+	if err := ScrapedPerformer(ctx, r.PerformerFinder, p, endpoint); err != nil {
+		return err
+	}
+
+	if r.Cache != nil {
+		r.Cache.SetPerformer(endpoint, p)
+	}
+
+	return nil
+}
+
+func (r SceneRelationships) matchTag(ctx context.Context, t *models.ScrapedTag, endpoint string) error {
+	if r.Cache != nil {
+		if id, found := r.Cache.Tag(endpoint, t.RemoteSiteID, t.Name); found {
+			t.StoredID = storedIDString(id)
+			return nil
+		}
+	}
+
+	if err := ScrapedTag(ctx, r.TagFinder, t, endpoint); err != nil {
+		return err
+	}
+
+	if r.Cache != nil {
+		r.Cache.SetTag(endpoint, t)
+	}
+
+	return nil
 }
 
 // MatchRelationships accepts a scraped scene and attempts to match its relationships to existing stash models.
 func (r SceneRelationships) MatchRelationships(ctx context.Context, s *models.ScrapedScene, endpoint string) error {
 	thisStudio := s.Studio
 	for thisStudio != nil {
-		if err := ScrapedStudio(ctx, r.StudioFinder, thisStudio, endpoint); err != nil {
+		if err := r.matchStudio(ctx, thisStudio, endpoint); err != nil {
 			return err
 		}
 
@@ -38,14 +108,14 @@ func (r SceneRelationships) MatchRelationships(ctx context.Context, s *models.Sc
 	}
 
 	for _, p := range s.Performers {
-		err := ScrapedPerformer(ctx, r.PerformerFinder, p, endpoint)
+		err := r.matchPerformer(ctx, p, endpoint)
 		if err != nil {
 			return err
 		}
 	}
 
 	for _, t := range s.Tags {
-		err := ScrapedTag(ctx, r.TagFinder, t, endpoint)
+		err := r.matchTag(ctx, t, endpoint)
 		if err != nil {
 			return err
 		}
