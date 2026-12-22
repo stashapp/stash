@@ -27,7 +27,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
 
   if (
     !paths?.stream ||
-    (!isAndroid && !isAppleDevice && !isQuest && !showOpenExternal )
+    (!isAndroid && !isAppleDevice && !isQuest && !showOpenExternal)
   )
     return <span />;
 
