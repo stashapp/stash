@@ -25,7 +25,10 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
   // Get only file name from the full path.
   const fileName = files[0].path?.split("/").pop()?.split("\\").pop() ?? "";
 
-  if (!paths?.stream || (!isAndroid && !isAppleDevice && !isQuest && !showOpenExternal ))
+  if (
+    !paths?.stream ||
+    (!isAndroid && !isAppleDevice && !isQuest && !showOpenExternal )
+  )
     return <span />;
 
   const { stream } = paths;
@@ -35,7 +38,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
   const streamURL = new URL(stream);
   if (isAndroid && !isQuest) {
     const scheme = streamURL.protocol.slice(0, -1);
-    streamURL.href = stream + "/" + encodeURIComponent(fileName)
+    streamURL.href = stream + "/" + encodeURIComponent(fileName);
     streamURL.hash = `Intent;action=android.intent.action.VIEW;scheme=${scheme};type=video/mp4;S.title=${encodeURIComponent(
       title
     )};end;`;
@@ -44,7 +47,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
     url = streamURL
       .toString()
       .replace(new RegExp(`^${streamURL.protocol}`), "intent:");
-    } else if (isAppleDevice) {
+  } else if (isAppleDevice) {
     streamURL.host = "x-callback-url";
     streamURL.port = "";
     streamURL.pathname = "stream";
@@ -64,7 +67,8 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
       variant="secondary"
       title={intl.formatMessage({ id: "actions.open_in_external_player" })}
     >
-      <a href={url}> &nbsp; Open Ext. &nbsp; &nbsp;
+      <a href={url}>
+        &nbsp; Open Ext. &nbsp; &nbsp;
         <Icon icon={faExternalLinkAlt} color="white" />
       </a>
     </Button>
