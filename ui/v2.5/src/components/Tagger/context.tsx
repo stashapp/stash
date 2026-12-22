@@ -230,9 +230,25 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
       fetchPolicy: "network-only",
     });
 
-  const [fingerprintJobID, setFingerprintJobID] = useState<string>();
+  // Maps each stash-box endpoint to its running fingerprint submission job.
+  // A job can wait behind other tasks, so it must not block submitting to
+  // other endpoints. Only the selected endpoint's job is monitored; another
+  // endpoint's entry is cleared once it is selected again and its job is found
+  // to have finished.
+  const [fingerprintJobIDs, setFingerprintJobIDs] = useState<
+    Record<string, string>
+  >({});
+  const fingerprintJobID = fingerprintEndpoint
+    ? fingerprintJobIDs[fingerprintEndpoint]
+    : undefined;
   useMonitorJob(fingerprintJobID, (job) => {
-    setFingerprintJobID(undefined);
+    setFingerprintJobIDs((current) => {
+      const next = { ...current };
+      for (const [endpoint, id] of Object.entries(next)) {
+        if (id === fingerprintJobID) delete next[endpoint];
+      }
+      return next;
+    });
     if (job?.error) Toast.error(job.error);
     if (fingerprintEndpoint) refetchPendingFingerprints();
   });
@@ -249,7 +265,13 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
       const result = await submitFingerprintsMutation({
         variables: { stash_box_endpoint: fingerprintEndpoint },
       });
-      setFingerprintJobID(result.data?.submitStashBoxPendingFingerprints);
+      const jobID = result.data?.submitStashBoxPendingFingerprints;
+      if (jobID) {
+        setFingerprintJobIDs((current) => ({
+          ...current,
+          [fingerprintEndpoint]: jobID,
+        }));
+      }
     } catch (err) {
       Toast.error(err);
     }
