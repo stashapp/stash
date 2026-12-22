@@ -133,7 +133,7 @@ func (p *Progress) AddProcessed(v int) {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()
 
-	newVal := v
+	newVal := p.processed + v
 	if p.defined && p.total > 0 && newVal > p.total {
 		newVal = p.total
 	}

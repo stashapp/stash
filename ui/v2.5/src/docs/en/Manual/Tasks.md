@@ -105,15 +105,21 @@ Web browsers support a limited number of video and audio codecs and containers. 
 
 Stash has since implemented live transcoding, so transcodes are essentially unnecessary now. Further, transcodes use up a significant amount of disk space and are not guaranteed to be lossless.
 
+By default, transcodes are generated for any video not encoded with `h264`. If your devices can play other codecs natively, add them to **Codecs that skip transcoding** in the Transcoding section of the System settings. Add one codec name per entry as reported by ffprobe, for example `h264, hevc, av1`. The list replaces the default, so include `h264` if you still want it skipped. Files in MKV containers are always transcoded, since not all browsers (notably Safari) can play MKV.
+
 ### Image gallery thumbnails
 
 These are generated when the gallery is first viewed, so generating them beforehand is not necessary.
 
-## Cleaning
+## Verify files
 
-This task will walk through your configured media directories and remove any scene from the database that can no longer be found. It will also remove generated files for scenes that subsequently no longer exist.
+This task will walk through your configured media directories and mark files and folders in the database that can no longer be found in the filesystem. It can optionally remove these missing files and their associated metadata objects (e.g., scenes, images, and galleries) and generated files from the database.
 
-Care should be taken with this task, especially where the configured media directories may be inaccessible due to network issues.
+Files marked as missing may be removed by the Purge missing task. Files and folders can have their missing status cleared by running the scan task, assuming the scan task finds the file or folder in the filesystem.
+
+## Purge missing
+
+This task will remove files and folders marked as missing from the database, along with their associated metadata objects (e.g., scenes, images, and galleries) and generated files.
 
 ## Exporting and importing
 

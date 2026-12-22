@@ -44,7 +44,10 @@ type Scene {
   director: String
   url: String @deprecated(reason: "Use urls")
   urls: [String!]!
+  "Fields that cannot be changed until unlocked"
+  locked_fields: [SceneLockableField!]!
   date: String
+  production_date: String
   # rating expressed as 1-100
   rating100: Int
   organized: Boolean!
@@ -103,6 +106,7 @@ input SceneCreateInput {
   url: String @deprecated(reason: "Use urls")
   urls: [String!]
   date: String
+  production_date: String
   # rating expressed as 1-100
   rating100: Int
   organized: Boolean
@@ -123,6 +127,9 @@ input SceneCreateInput {
   """
   file_ids: [ID!]
 
+  "Locked fields cannot be changed until unlocked."
+  locked_fields: [SceneLockableField!]
+
   custom_fields: Map
 }
 
@@ -136,6 +143,7 @@ input SceneUpdateInput {
   url: String @deprecated(reason: "Use urls")
   urls: [String!]
   date: String
+  production_date: String
   # rating expressed as 1-100
   rating100: Int
   o_counter: Int
@@ -163,7 +171,25 @@ input SceneUpdateInput {
 
   primary_file_id: ID
 
+  "Replaces the set of locked fields. Locked fields cannot be changed until unlocked."
+  locked_fields: [SceneLockableField!]
+
   custom_fields: CustomFieldsInput
+}
+
+enum SceneLockableField {
+  TITLE
+  CODE
+  DETAILS
+  DIRECTOR
+  DATE
+  PRODUCTION_DATE
+  STUDIO
+  URLS
+  PERFORMERS
+  TAGS
+  GROUPS
+  GALLERIES
 }
 
 enum BulkUpdateIdMode {
@@ -187,6 +213,7 @@ input BulkSceneUpdateInput {
   url: String @deprecated(reason: "Use urls")
   urls: BulkUpdateStrings
   date: String
+  production_date: String
   # rating expressed as 1-100
   rating100: Int
   organized: Boolean

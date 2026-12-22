@@ -5,7 +5,9 @@ fragment SceneData on Scene {
   details
   director
   urls
+  locked_fields
   date
+  production_date
   rating100
   o_counter
   organized
@@ -87,6 +89,7 @@ fragment SelectSceneData on Scene {
   id
   title
   date
+  production_date
   code
   studio {
     name

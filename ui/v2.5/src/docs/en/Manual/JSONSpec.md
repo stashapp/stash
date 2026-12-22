@@ -88,10 +88,12 @@ title
 studio  
 url  
 date  
+production_date (date the scene was shot, if different to the release date. Format is YYYY-MM-DD)  
 rating (integer)  
 details  
 performers (list of strings, performers name)  
 tags (list of strings)  
+locked_fields (list of strings, one or more of TITLE, CODE, DETAILS, DIRECTOR, DATE, PRODUCTION_DATE, STUDIO, URLS, PERFORMERS, TAGS, GROUPS, GALLERIES)  
 markers     
   title  
   seconds  

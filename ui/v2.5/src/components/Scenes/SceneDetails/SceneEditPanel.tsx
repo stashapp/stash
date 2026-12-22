@@ -29,10 +29,16 @@ import { useFormik } from "formik";
 import { Prompt } from "react-router-dom";
 import { useConfigurationContext } from "src/hooks/Config";
 import { IGroupEntry, SceneGroupTable } from "./SceneGroupTable";
-import { faSearch, faPlus } from "@fortawesome/free-solid-svg-icons";
+import {
+  faSearch,
+  faPlus,
+  faArrowsRotate,
+  faCameraRotate,
+} from "@fortawesome/free-solid-svg-icons";
 import { objectTitle } from "src/core/files";
 import { galleryTitle } from "src/core/galleries";
 import { lazyComponent } from "src/utils/lazyComponent";
+import { sceneAgeFromDate } from "src/utils/scene";
 import isEqual from "lodash-es/isEqual";
 import {
   yupDateString,
@@ -55,6 +61,8 @@ import {
   formatCustomFieldInput,
 } from "src/components/Shared/CustomFields";
 import cloneDeep from "lodash-es/cloneDeep";
+import xor from "lodash-es/xor";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 const SceneScrapeDialog = lazyComponent(() => import("./SceneScrapeDialog"));
 const SceneQueryModal = lazyComponent(() => import("./SceneQueryModal"));
@@ -64,6 +72,8 @@ interface IProps {
   initialCoverImage?: string;
   isNew?: boolean;
   isVisible: boolean;
+  onGenerateThumbFromCurrent?: () => Promise<void>;
+  onGenerateThumbDefault?: () => Promise<void>;
   onSubmit: (input: GQL.SceneCreateInput, andNew?: boolean) => Promise<void>;
   onDelete?: () => void;
 }
@@ -73,6 +83,8 @@ export const SceneEditPanel: React.FC<IProps> = ({
   initialCoverImage,
   isNew = false,
   isVisible,
+  onGenerateThumbFromCurrent,
+  onGenerateThumbDefault,
   onSubmit,
   onDelete,
 }) => {
@@ -143,6 +155,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
     code: yup.string().ensure(),
     urls: yupUniqueStringList(intl),
     date: yupDateString(intl),
+    production_date: yupDateString(intl),
     director: yup.string().ensure(),
     gallery_ids: yup.array(yup.string().required()).defined(),
     studio_id: yup.string().required().nullable(),
@@ -160,6 +173,9 @@ export const SceneEditPanel: React.FC<IProps> = ({
     details: yup.string().ensure(),
     cover_image: yup.string().nullable().optional(),
     custom_fields: yup.object().required().defined(),
+    locked_fields: yup
+      .array(yup.mixed<GQL.SceneLockableField>().required())
+      .defined(),
   });
 
   const initialValues = useMemo(
@@ -168,6 +184,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
       code: scene.code ?? "",
       urls: scene.urls ?? [],
       date: scene.date ?? "",
+      production_date: scene.production_date ?? "",
       director: scene.director ?? "",
       gallery_ids: (scene.galleries ?? []).map((g) => g.id),
       studio_id: scene.studio?.id ?? null,
@@ -180,6 +197,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
       details: scene.details ?? "",
       cover_image: initialCoverImage,
       custom_fields: cloneDeep(scene.custom_fields ?? {}),
+      locked_fields: scene.locked_fields ?? [],
     }),
     [scene, initialCoverImage]
   );
@@ -188,12 +206,15 @@ export const SceneEditPanel: React.FC<IProps> = ({
 
   const [customFieldsError, setCustomFieldsError] = useState<string>();
 
-  function submit(values: InputValues) {
-    const input = {
+  function getInput(values: InputValues) {
+    return {
       ...schema.cast(values),
       custom_fields: formatCustomFieldInput(isNew, values.custom_fields),
     };
-    onSave(input);
+  }
+
+  function submit(values: InputValues) {
+    onSave(getInput(values));
   }
 
   const formik = useFormik<InputValues>({
@@ -203,10 +224,8 @@ export const SceneEditPanel: React.FC<IProps> = ({
     onSubmit: submit,
   });
 
-  const { tags, updateTagsStateFromScraper, tagsControl } = useTagsEdit(
-    scene.tags,
-    (ids) => formik.setFieldValue("tag_ids", ids)
-  );
+  const { tags, updateTagsStateFromScraper, resetTagsState, tagsControl } =
+    useTagsEdit(scene.tags, (ids) => formik.setFieldValue("tag_ids", ids));
 
   const coverImagePreview = useMemo(() => {
     const sceneImage = scene.paths?.screenshot;
@@ -298,6 +317,20 @@ export const SceneEditPanel: React.FC<IProps> = ({
     try {
       await onSubmit(input, andNew);
       formik.resetForm();
+      if (andNew) {
+        setGalleries(
+          scene.galleries?.map((g) => ({
+            id: g.id,
+            title: galleryTitle(g),
+            files: g.files,
+            folder: g.folder,
+          })) ?? []
+        );
+        setPerformers(scene.performers ?? []);
+        setGroups(scene.groups?.map((m) => m.group) ?? []);
+        setStudio(scene.studio ?? null);
+        resetTagsState();
+      }
     } catch (e) {
       Toast.error(e);
     }
@@ -305,11 +338,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
   }
 
   async function onSaveAndNewClick() {
-    const input = {
-      ...schema.cast(formik.values),
-      custom_fields: formatCustomFieldInput(isNew, formik.values.custom_fields),
-    };
-    onSave(input, true);
+    onSave(getInput(formik.values), true);
   }
 
   const encodingImage = ImageUtils.usePasteImage(onImageLoad);
@@ -352,6 +381,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
     try {
       const input: GQL.ScrapedSceneInput = {
         date: fragment.date,
+        production_date: fragment.production_date,
         code: fragment.code,
         details: fragment.details,
         director: fragment.director,
@@ -398,6 +428,16 @@ export const SceneEditPanel: React.FC<IProps> = ({
     setScrapedScene(undefined);
   }
 
+  // drops scraped values for locked fields so the dialog neither shows nor applies them
+  function withoutLockedFields(scraped: GQL.ScrapedScene) {
+    const ret = { ...scraped };
+    for (const field of formik.values.locked_fields) {
+      const key = sceneLockableFields[field].scrapedKey;
+      if (key) Object.assign(ret, { [key]: null });
+    }
+    return ret;
+  }
+
   function maybeRenderScrapeDialog() {
     if (!scrapedScene) {
       return;
@@ -419,7 +459,7 @@ export const SceneEditPanel: React.FC<IProps> = ({
         sceneTags={tags}
         scenePerformers={performers}
         sceneGroups={groups}
-        scraped={scrapedScene}
+        scraped={withoutLockedFields(scrapedScene)}
         endpoint={endpoint}
         onClose={(s) => onScrapeDialogClosed(s)}
       />
@@ -482,6 +522,10 @@ export const SceneEditPanel: React.FC<IProps> = ({
 
     if (updatedScene.date) {
       formik.setFieldValue("date", updatedScene.date);
+    }
+
+    if (updatedScene.production_date) {
+      formik.setFieldValue("production_date", updatedScene.production_date);
     }
 
     if (updatedScene.urls) {
@@ -660,6 +704,43 @@ export const SceneEditPanel: React.FC<IProps> = ({
     renderStashIDsField,
   } = formikUtils(intl, formik, splitProps);
 
+  type FieldProps = Parameters<typeof renderField>[3];
+
+  function isLocked(field: GQL.SceneLockableField) {
+    return formik.values.locked_fields.includes(field);
+  }
+
+  // adds a lock toggle to the field, except on new scenes
+  function lockProps(
+    field: GQL.SceneLockableField,
+    props?: FieldProps
+  ): FieldProps {
+    if (isNew) return props;
+
+    const locked = isLocked(field);
+    // edit form keys match the update input keys
+    const key = sceneLockableFields[field].inputKey as keyof InputValues;
+    // the server skips changes to a field that is locked before and after the
+    // save, so a changed field that was locked must be saved before re-locking
+    const relockBlocked =
+      !locked &&
+      initialValues.locked_fields.includes(field) &&
+      !isEqual(formik.values[key], initialValues[key]);
+
+    return {
+      ...props,
+      lock: {
+        locked,
+        disabled: relockBlocked,
+        onToggle: () =>
+          formik.setFieldValue(
+            "locked_fields",
+            xor(formik.values.locked_fields, [field])
+          ),
+      },
+    };
+  }
+
   function renderGalleriesField() {
     const title = intl.formatMessage({ id: "galleries" });
     const control = (
@@ -670,7 +751,12 @@ export const SceneEditPanel: React.FC<IProps> = ({
       />
     );
 
-    return renderField("gallery_ids", title, control);
+    return renderField(
+      "gallery_ids",
+      title,
+      control,
+      lockProps(GQL.SceneLockableField.Galleries)
+    );
   }
 
   function renderStudioField() {
@@ -682,17 +768,27 @@ export const SceneEditPanel: React.FC<IProps> = ({
       />
     );
 
-    return renderField("studio_id", title, control);
+    return renderField(
+      "studio_id",
+      title,
+      control,
+      lockProps(GQL.SceneLockableField.Studio)
+    );
   }
 
   function renderPerformersField() {
-    const date = (() => {
+    const validateField = (field: string) => {
       try {
-        return schema.validateSyncAt("date", formik.values);
+        return schema.validateSyncAt(field, formik.values);
       } catch (_e) {
         return undefined;
       }
-    })();
+    };
+
+    const date = sceneAgeFromDate(
+      validateField("production_date"),
+      validateField("date")
+    );
 
     const title = intl.formatMessage({ id: "performers" });
     const control = (
@@ -704,7 +800,12 @@ export const SceneEditPanel: React.FC<IProps> = ({
       />
     );
 
-    return renderField("performer_ids", title, control, fullWidthProps);
+    return renderField(
+      "performer_ids",
+      title,
+      control,
+      lockProps(GQL.SceneLockableField.Performers, fullWidthProps)
+    );
   }
 
   function onSetGroupEntries(input: IGroupEntry[]) {
@@ -724,12 +825,22 @@ export const SceneEditPanel: React.FC<IProps> = ({
       <SceneGroupTable value={groupEntries} onUpdate={onSetGroupEntries} />
     );
 
-    return renderField("groups", title, control, fullWidthProps);
+    return renderField(
+      "groups",
+      title,
+      control,
+      lockProps(GQL.SceneLockableField.Groups, fullWidthProps)
+    );
   }
 
   function renderTagsField() {
     const title = intl.formatMessage({ id: "tags" });
-    return renderField("tag_ids", title, tagsControl(), fullWidthProps);
+    return renderField(
+      "tag_ids",
+      title,
+      tagsControl(),
+      lockProps(GQL.SceneLockableField.Tags, fullWidthProps)
+    );
   }
 
   function renderDetailsField() {
@@ -745,7 +856,12 @@ export const SceneEditPanel: React.FC<IProps> = ({
       },
     };
 
-    return renderInputField("details", "textarea", "details", props);
+    return renderInputField(
+      "details",
+      "textarea",
+      "details",
+      lockProps(GQL.SceneLockableField.Details, props)
+    );
   }
 
   return (
@@ -837,19 +953,43 @@ export const SceneEditPanel: React.FC<IProps> = ({
         </Row>
         <Row className="form-container px-3">
           <Col lg={7} xl={12}>
-            {renderInputField("title")}
-            {renderInputField("code", "text", "scene_code")}
+            {renderInputField(
+              "title",
+              "text",
+              "title",
+              lockProps(GQL.SceneLockableField.Title)
+            )}
+            {renderInputField(
+              "code",
+              "text",
+              "scene_code",
+              lockProps(GQL.SceneLockableField.Code)
+            )}
 
             {renderURLListField(
               "urls",
               onScrapeSceneURL,
               urlScrapable,
               "urls",
-              urlProps
+              lockProps(GQL.SceneLockableField.Urls, urlProps)
             )}
 
-            {renderDateField("date")}
-            {renderInputField("director")}
+            {renderDateField(
+              "date",
+              "date",
+              lockProps(GQL.SceneLockableField.Date)
+            )}
+            {renderDateField(
+              "production_date",
+              "production_date",
+              lockProps(GQL.SceneLockableField.ProductionDate)
+            )}
+            {renderInputField(
+              "director",
+              "text",
+              "director",
+              lockProps(GQL.SceneLockableField.Director)
+            )}
 
             {renderGalleriesField()}
             {renderStudioField()}
@@ -884,7 +1024,30 @@ export const SceneEditPanel: React.FC<IProps> = ({
                 isEditing
                 onImageChange={onCoverImageChange}
                 onImageURL={onImageLoad}
-                onReset={scene.id ? onResetCover : undefined}
+                // Generate-from-server actions require a saved scene.
+                extraActions={
+                  !isNew
+                    ? [
+                        {
+                          icon: faArrowsRotate,
+                          labelId: "actions.generate_thumb_default",
+                          onClick: () => onGenerateThumbDefault?.(),
+                        },
+                        {
+                          icon: faCameraRotate,
+                          labelId: "actions.generate_thumb_from_current",
+                          onClick: () => onGenerateThumbFromCurrent?.(),
+                        },
+                      ]
+                    : undefined
+                }
+                onReset={
+                  formik.values.cover_image ||
+                  (formik.values.cover_image !== null &&
+                    scene.paths?.screenshot)
+                    ? () => onResetCover()
+                    : undefined
+                }
               />
             </Form.Group>
 

@@ -10,12 +10,13 @@ import (
 
 // Scene stores the metadata for a single video scene.
 type Scene struct {
-	ID       int    `json:"id"`
-	Title    string `json:"title"`
-	Code     string `json:"code"`
-	Details  string `json:"details"`
-	Director string `json:"director"`
-	Date     *Date  `json:"date"`
+	ID             int    `json:"id"`
+	Title          string `json:"title"`
+	Code           string `json:"code"`
+	Details        string `json:"details"`
+	Director       string `json:"director"`
+	Date           *Date  `json:"date"`
+	ProductionDate *Date  `json:"production_date"`
 	// Rating expressed in 1-100 scale
 	Rating    *int `json:"rating"`
 	Organized bool `json:"organized"`
@@ -37,12 +38,13 @@ type Scene struct {
 	ResumeTime   float64 `json:"resume_time"`
 	PlayDuration float64 `json:"play_duration"`
 
-	URLs         RelatedStrings  `json:"urls"`
-	GalleryIDs   RelatedIDs      `json:"gallery_ids"`
-	TagIDs       RelatedIDs      `json:"tag_ids"`
-	PerformerIDs RelatedIDs      `json:"performer_ids"`
-	Groups       RelatedGroups   `json:"groups"`
-	StashIDs     RelatedStashIDs `json:"stash_ids"`
+	URLs         RelatedStrings                    `json:"urls"`
+	LockedFields RelatedValues[SceneLockableField] `json:"locked_fields"`
+	GalleryIDs   RelatedIDs                        `json:"gallery_ids"`
+	TagIDs       RelatedIDs                        `json:"tag_ids"`
+	PerformerIDs RelatedIDs                        `json:"performer_ids"`
+	Groups       RelatedGroups                     `json:"groups"`
+	StashIDs     RelatedStashIDs                   `json:"stash_ids"`
 }
 
 func NewScene() Scene {
@@ -70,11 +72,12 @@ type UpdateSceneInput struct {
 // ScenePartial represents part of a Scene object. It is used to update
 // the database entry.
 type ScenePartial struct {
-	Title    OptionalString
-	Code     OptionalString
-	Details  OptionalString
-	Director OptionalString
-	Date     OptionalDate
+	Title          OptionalString
+	Code           OptionalString
+	Details        OptionalString
+	Director       OptionalString
+	Date           OptionalDate
+	ProductionDate OptionalDate
 	// Rating expressed in 1-100 scale
 	Rating       OptionalInt
 	Organized    OptionalBool
@@ -85,6 +88,7 @@ type ScenePartial struct {
 	PlayDuration OptionalFloat64
 
 	URLs          *UpdateStrings
+	LockedFields  *UpdateValues[SceneLockableField]
 	GalleryIDs    *UpdateIDs
 	TagIDs        *UpdateIDs
 	PerformerIDs  *UpdateIDs
@@ -103,6 +107,12 @@ func NewScenePartial() ScenePartial {
 func (s *Scene) LoadURLs(ctx context.Context, l URLLoader) error {
 	return s.URLs.load(func() ([]string, error) {
 		return l.GetURLs(ctx, s.ID)
+	})
+}
+
+func (s *Scene) LoadLockedFields(ctx context.Context, l LockedFieldLoader) error {
+	return s.LockedFields.load(func() ([]SceneLockableField, error) {
+		return l.GetLockedFields(ctx, s.ID)
 	})
 }
 
@@ -170,6 +180,10 @@ func (s *Scene) LoadRelationships(ctx context.Context, l SceneReader) error {
 		return err
 	}
 
+	if err := s.LoadLockedFields(ctx, l); err != nil {
+		return err
+	}
+
 	if err := s.LoadGalleryIDs(ctx, l); err != nil {
 		return err
 	}
@@ -206,27 +220,35 @@ func (s ScenePartial) UpdateInput(id int) SceneUpdateInput {
 		dateStr = &v
 	}
 
+	var productionDateStr *string
+	if s.ProductionDate.Set {
+		d := s.ProductionDate.Value
+		v := d.String()
+		productionDateStr = &v
+	}
+
 	var stashIDs StashIDs
 	if s.StashIDs != nil {
 		stashIDs = StashIDs(s.StashIDs.StashIDs)
 	}
 
 	ret := SceneUpdateInput{
-		ID:           strconv.Itoa(id),
-		Title:        s.Title.Ptr(),
-		Code:         s.Code.Ptr(),
-		Details:      s.Details.Ptr(),
-		Director:     s.Director.Ptr(),
-		Urls:         s.URLs.Strings(),
-		Date:         dateStr,
-		Rating100:    s.Rating.Ptr(),
-		Organized:    s.Organized.Ptr(),
-		StudioID:     s.StudioID.StringPtr(),
-		GalleryIds:   s.GalleryIDs.IDStrings(),
-		PerformerIds: s.PerformerIDs.IDStrings(),
-		Movies:       s.GroupIDs.SceneMovieInputs(),
-		TagIds:       s.TagIDs.IDStrings(),
-		StashIds:     stashIDs.ToStashIDInputs(),
+		ID:             strconv.Itoa(id),
+		Title:          s.Title.Ptr(),
+		Code:           s.Code.Ptr(),
+		Details:        s.Details.Ptr(),
+		Director:       s.Director.Ptr(),
+		Urls:           s.URLs.Strings(),
+		Date:           dateStr,
+		ProductionDate: productionDateStr,
+		Rating100:      s.Rating.Ptr(),
+		Organized:      s.Organized.Ptr(),
+		StudioID:       s.StudioID.StringPtr(),
+		GalleryIds:     s.GalleryIDs.IDStrings(),
+		PerformerIds:   s.PerformerIDs.IDStrings(),
+		Movies:         s.GroupIDs.SceneMovieInputs(),
+		TagIds:         s.TagIDs.IDStrings(),
+		StashIds:       stashIDs.ToStashIDInputs(),
 	}
 
 	return ret

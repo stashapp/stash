@@ -1,6 +1,7 @@
 declare namespace PluginApi {
   const React: typeof import("react");
   const ReactDOM: typeof import("react-dom");
+  const ReactDOMClient: typeof import("react-dom/client");
   namespace GQL {
     const AddGalleryImagesDocument: { [key: string]: any };
     const AddTempDlnaipDocument: { [key: string]: any };
@@ -139,6 +140,7 @@ declare namespace PluginApi {
     const PackageDataFragmentDoc: { [key: string]: any };
     const PackageType: { [key: string]: any };
     const ParseSceneFilenamesDocument: { [key: string]: any };
+    const PendingStashBoxFingerprintCountDocument: { [key: string]: any };
     const PerformerCreateDocument: { [key: string]: any };
     const PerformerDataFragmentDoc: { [key: string]: any };
     const PerformerDestroyDocument: { [key: string]: any };
@@ -148,6 +150,7 @@ declare namespace PluginApi {
     const PluginTasksDocument: { [key: string]: any };
     const PluginsDocument: { [key: string]: any };
     const PreviewPreset: { [key: string]: any };
+    const QueueStashBoxFingerprintsDocument: { [key: string]: any };
     const ReloadPluginsDocument: { [key: string]: any };
     const ReloadScrapersDocument: { [key: string]: any };
     const RemoveGalleryImagesDocument: { [key: string]: any };
@@ -229,6 +232,7 @@ declare namespace PluginApi {
     const StudioUpdateDocument: { [key: string]: any };
     const StudiosDestroyDocument: { [key: string]: any };
     const SubmitStashBoxFingerprintsDocument: { [key: string]: any };
+    const SubmitStashBoxPendingFingerprintsDocument: { [key: string]: any };
     const SubmitStashBoxPerformerDraftDocument: { [key: string]: any };
     const SubmitStashBoxSceneDraftDocument: { [key: string]: any };
     const SystemStatusDocument: { [key: string]: any };
@@ -292,6 +296,7 @@ declare namespace PluginApi {
     function refetchMarkerStringsQuery(...args: any[]): any;
     function refetchMarkerWallQuery(...args: any[]): any;
     function refetchParseSceneFilenamesQuery(...args: any[]): any;
+    function refetchPendingStashBoxFingerprintCountQuery(...args: any[]): any;
     function refetchPluginTasksQuery(...args: any[]): any;
     function refetchPluginsQuery(...args: any[]): any;
     function refetchSceneStreamsQuery(...args: any[]): any;
@@ -504,6 +509,9 @@ declare namespace PluginApi {
     function useParseSceneFilenamesLazyQuery(...args: any[]): any;
     function useParseSceneFilenamesQuery(...args: any[]): any;
     function useParseSceneFilenamesSuspenseQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountLazyQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountQuery(...args: any[]): any;
+    function usePendingStashBoxFingerprintCountSuspenseQuery(...args: any[]): any;
     function usePerformerCreateMutation(...args: any[]): any;
     function usePerformerDestroyMutation(...args: any[]): any;
     function usePerformerUpdateMutation(...args: any[]): any;
@@ -514,6 +522,7 @@ declare namespace PluginApi {
     function usePluginsLazyQuery(...args: any[]): any;
     function usePluginsQuery(...args: any[]): any;
     function usePluginsSuspenseQuery(...args: any[]): any;
+    function useQueueStashBoxFingerprintsMutation(...args: any[]): any;
     function useReloadPluginsMutation(...args: any[]): any;
     function useReloadScrapersMutation(...args: any[]): any;
     function useRemoveGalleryImagesMutation(...args: any[]): any;
@@ -588,6 +597,7 @@ declare namespace PluginApi {
     function useStudioUpdateMutation(...args: any[]): any;
     function useStudiosDestroyMutation(...args: any[]): any;
     function useSubmitStashBoxFingerprintsMutation(...args: any[]): any;
+    function useSubmitStashBoxPendingFingerprintsMutation(...args: any[]): any;
     function useSubmitStashBoxPerformerDraftMutation(...args: any[]): any;
     function useSubmitStashBoxSceneDraftMutation(...args: any[]): any;
     function useSystemStatusLazyQuery(...args: any[]): any;
@@ -719,6 +729,7 @@ declare namespace PluginApi {
     "PerformerCard.Overlays": React.FC<any>;
     "PerformerCard.Popovers": React.FC<any>;
     "PerformerCard.Title": React.FC<any>;
+    PerformerCreate: React.FC<any>;
     PerformerDetailsPanel: React.FC<any>;
     "PerformerDetailsPanel.DetailGroup": React.FC<any>;
     PerformerGalleriesPanel: React.FC<any>;
@@ -727,6 +738,7 @@ declare namespace PluginApi {
     PerformerIDSelect: React.FC<any>;
     PerformerImagesPanel: React.FC<any>;
     PerformerList: React.FC<any>;
+    PerformerMergeModal: React.FC<any>;
     PerformerPage: React.FC<any>;
     PerformerRecommendationRow: React.FC<any>;
     PerformerScenesPanel: React.FC<any>;
@@ -736,6 +748,7 @@ declare namespace PluginApi {
     RatingStars: React.FC<any>;
     RatingSystem: React.FC<any>;
     RecommendationRow: React.FC<any>;
+    SceneCreate: React.FC<any>;
     SceneFileInfoPanel: React.FC<any>;
     SceneIDSelect: React.FC<any>;
     ScenePage: React.FC<any>;
@@ -758,6 +771,7 @@ declare namespace PluginApi {
     SceneMarkerCardGrid: React.FC<any>;
     SceneMarkerList: React.FC<any>;
     SceneMarkerRecommendationRow: React.FC<any>;
+    SceneMergeModal: React.FC<any>;
     SceneRecommendationRow: React.FC<any>;
     SelectSetting: React.FC<any>;
     Setting: React.FC<any>;
@@ -784,6 +798,7 @@ declare namespace PluginApi {
     TagCardGrid: React.FC<any>;
     TagLink: React.FC<any>;
     TagList: React.FC<any>;
+    TagMergeModal: React.FC<any>;
     TagPage: React.FC<any>;
     TagRecommendationRow: React.FC<any>;
     TagSelect: React.FC<any>;

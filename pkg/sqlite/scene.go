@@ -23,32 +23,43 @@ import (
 )
 
 const (
-	sceneTable            = "scenes"
-	scenesFilesTable      = "scenes_files"
-	sceneIDColumn         = "scene_id"
-	sceneDateColumn       = "date"
-	performersScenesTable = "performers_scenes"
-	scenesTagsTable       = "scenes_tags"
-	scenesGalleriesTable  = "scenes_galleries"
-	groupsScenesTable     = "groups_scenes"
-	scenesURLsTable       = "scene_urls"
-	sceneURLColumn        = "url"
-	scenesViewDatesTable  = "scenes_view_dates"
-	sceneViewDateColumn   = "view_date"
-	scenesODatesTable     = "scenes_o_dates"
-	sceneODateColumn      = "o_date"
+	sceneTable              = "scenes"
+	scenesFilesTable        = "scenes_files"
+	sceneIDColumn           = "scene_id"
+	sceneDateColumn         = "date"
+	performersScenesTable   = "performers_scenes"
+	scenesTagsTable         = "scenes_tags"
+	scenesGalleriesTable    = "scenes_galleries"
+	groupsScenesTable       = "groups_scenes"
+	scenesURLsTable         = "scene_urls"
+	sceneURLColumn          = "url"
+	scenesLockedFieldsTable = "scene_locked_fields"
+	sceneLockedFieldColumn  = "field"
+	scenesViewDatesTable    = "scenes_view_dates"
+	sceneViewDateColumn     = "view_date"
+	scenesODatesTable       = "scenes_o_dates"
+	sceneODateColumn        = "o_date"
 
 	sceneCoverBlobColumn = "cover_blob"
 )
 
+// sceneAgeDateExpr is the scene date used when calculating a performer's age
+// for a scene. The production date is when the scene was actually shot, so it
+// is preferred over the release date where one is set. NULLIF is needed because
+// dates are stored as empty strings in some older databases, and an empty
+// production date must not mask a valid release date.
+const sceneAgeDateExpr = "COALESCE(NULLIF(scenes.production_date, ''), scenes.date)"
+
 type sceneRow struct {
-	ID            int         `db:"id" goqu:"skipinsert"`
-	Title         zero.String `db:"title"`
-	Code          zero.String `db:"code"`
-	Details       zero.String `db:"details"`
-	Director      zero.String `db:"director"`
-	Date          NullDate    `db:"date"`
-	DatePrecision null.Int    `db:"date_precision"`
+	ID                      int         `db:"id" goqu:"skipinsert"`
+	Title                   zero.String `db:"title"`
+	Code                    zero.String `db:"code"`
+	Details                 zero.String `db:"details"`
+	Director                zero.String `db:"director"`
+	Date                    NullDate    `db:"date"`
+	DatePrecision           null.Int    `db:"date_precision"`
+	ProductionDate          NullDate    `db:"production_date"`
+	ProductionDatePrecision null.Int    `db:"production_date_precision"`
 	// expressed as 1-100
 	Rating       null.Int  `db:"rating"`
 	Organized    bool      `db:"organized"`
@@ -70,6 +81,8 @@ func (r *sceneRow) fromScene(o models.Scene) {
 	r.Director = zero.StringFrom(o.Director)
 	r.Date = NullDateFromDatePtr(o.Date)
 	r.DatePrecision = datePrecisionFromDatePtr(o.Date)
+	r.ProductionDate = NullDateFromDatePtr(o.ProductionDate)
+	r.ProductionDatePrecision = datePrecisionFromDatePtr(o.ProductionDate)
 	r.Rating = intFromPtr(o.Rating)
 	r.Organized = o.Organized
 	r.StudioID = intFromPtr(o.StudioID)
@@ -90,15 +103,16 @@ type sceneQueryRow struct {
 
 func (r *sceneQueryRow) resolve() *models.Scene {
 	ret := &models.Scene{
-		ID:        r.ID,
-		Title:     r.Title.String,
-		Code:      r.Code.String,
-		Details:   r.Details.String,
-		Director:  r.Director.String,
-		Date:      r.Date.DatePtr(r.DatePrecision),
-		Rating:    nullIntPtr(r.Rating),
-		Organized: r.Organized,
-		StudioID:  nullIntPtr(r.StudioID),
+		ID:             r.ID,
+		Title:          r.Title.String,
+		Code:           r.Code.String,
+		Details:        r.Details.String,
+		Director:       r.Director.String,
+		Date:           r.Date.DatePtr(r.DatePrecision),
+		ProductionDate: r.ProductionDate.DatePtr(r.ProductionDatePrecision),
+		Rating:         nullIntPtr(r.Rating),
+		Organized:      r.Organized,
+		StudioID:       nullIntPtr(r.StudioID),
 
 		PrimaryFileID: nullIntFileIDPtr(r.PrimaryFileID),
 		OSHash:        r.PrimaryFileOshash.String,
@@ -128,6 +142,7 @@ func (r *sceneRowRecord) fromPartial(o models.ScenePartial) {
 	r.setNullString("details", o.Details)
 	r.setNullString("director", o.Director)
 	r.setNullDate("date", "date_precision", o.Date)
+	r.setNullDate("production_date", "production_date_precision", o.ProductionDate)
 	r.setNullInt("rating", o.Rating)
 	r.setBool("organized", o.Organized)
 	r.setNullInt("studio_id", o.StudioID)
@@ -294,6 +309,12 @@ func (qb *SceneStore) Create(ctx context.Context, newObject *models.Scene, fileI
 		}
 	}
 
+	if newObject.LockedFields.Loaded() {
+		if err := scenesLockedFieldsTableMgr.insertJoins(ctx, id, lockedFieldStrings(newObject.LockedFields.List())); err != nil {
+			return err
+		}
+	}
+
 	if newObject.PerformerIDs.Loaded() {
 		if err := scenesPerformersTableMgr.insertJoins(ctx, id, newObject.PerformerIDs.List()); err != nil {
 			return err
@@ -353,6 +374,11 @@ func (qb *SceneStore) UpdatePartial(ctx context.Context, id int, partial models.
 			return nil, err
 		}
 	}
+	if partial.LockedFields != nil {
+		if err := scenesLockedFieldsTableMgr.modifyJoins(ctx, id, lockedFieldStrings(partial.LockedFields.Values), partial.LockedFields.Mode); err != nil {
+			return nil, err
+		}
+	}
 	if partial.PerformerIDs != nil {
 		if err := scenesPerformersTableMgr.modifyJoins(ctx, id, partial.PerformerIDs.IDs, partial.PerformerIDs.Mode); err != nil {
 			return nil, err
@@ -397,6 +423,12 @@ func (qb *SceneStore) Update(ctx context.Context, updatedObject *models.Scene) e
 
 	if updatedObject.URLs.Loaded() {
 		if err := scenesURLsTableMgr.replaceJoins(ctx, updatedObject.ID, updatedObject.URLs.List()); err != nil {
+			return err
+		}
+	}
+
+	if updatedObject.LockedFields.Loaded() {
+		if err := scenesLockedFieldsTableMgr.replaceJoins(ctx, updatedObject.ID, lockedFieldStrings(updatedObject.LockedFields.List())); err != nil {
 			return err
 		}
 	}
@@ -721,20 +753,25 @@ func (qb *SceneStore) FindByPath(ctx context.Context, p string) ([]*models.Scene
 	basename := filepath.Base(p)
 	dir := filepath.Dir(p)
 
-	// replace wildcards
-	basename = strings.ReplaceAll(basename, "*", "%")
-	dir = strings.ReplaceAll(dir, "*", "%")
-
 	sq := dialect.From(scenesFilesJoinTable).InnerJoin(
 		filesTable,
 		goqu.On(filesTable.Col(idColumn).Eq(scenesFilesJoinTable.Col(fileIDColumn))),
 	).InnerJoin(
 		foldersTable,
 		goqu.On(foldersTable.Col(idColumn).Eq(filesTable.Col("parent_folder_id"))),
-	).Select(scenesFilesJoinTable.Col(sceneIDColumn)).Where(
-		foldersTable.Col("path").Like(dir),
-		filesTable.Col("basename").Like(basename),
-	)
+	).Select(scenesFilesJoinTable.Col(sceneIDColumn))
+
+	if pathHasWildcard(basename) || pathHasWildcard(dir) {
+		sq = sq.Where(
+			pathLike(foldersTable.Col("path"), dir),
+			pathLike(filesTable.Col("basename"), basename),
+		)
+	} else {
+		sq = sq.Where(
+			pathEqNoCase(foldersTable.Col("path"), dir),
+			pathEqNoCase(filesTable.Col("basename"), basename),
+		)
+	}
 
 	ret, err := qb.findBySubquery(ctx, sq)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1160,6 +1197,7 @@ var sceneSortOptions = sortOptions{
 	"created_at",
 	"code",
 	"date",
+	"production_date",
 	"file_count",
 	"filesize",
 	"duration",
@@ -1285,8 +1323,7 @@ func (qb *SceneStore) setSceneSort(query *queryBuilder, findFilter *models.FindF
 		addVideoFileTable()
 		query.sortAndPagination += fmt.Sprintf(" ORDER BY MIN(%s.width, %s.height) %s", videoFileTable, videoFileTable, getSortDirection(direction))
 	case "filesize":
-		addFileTable()
-		query.sortAndPagination += getSort(sort, direction, fileTable)
+		query.sortAndPagination += getFileSizeSort(sceneTable, scenesFilesTable, sceneIDColumn, direction)
 	case "duration":
 		addVideoFileTable()
 		query.sortAndPagination += getSort(sort, direction, videoFileTable)
@@ -1318,8 +1355,9 @@ func (qb *SceneStore) setSceneSort(query *queryBuilder, findFilter *models.FindF
 			fallback = "9223372036854775807"
 		}
 		query.sortAndPagination += fmt.Sprintf(
-			" ORDER BY (SELECT COALESCE(%s(JulianDay(scenes.date) - JulianDay(performers.birthdate)), %s) FROM %s as performers INNER JOIN %s AS aggregation WHERE performers.id = aggregation.%s AND aggregation.%s = %s.id) %s",
+			" ORDER BY (SELECT COALESCE(%s(JulianDay(%s) - JulianDay(performers.birthdate)), %s) FROM %s as performers INNER JOIN %s AS aggregation WHERE performers.id = aggregation.%s AND aggregation.%s = %s.id) %s",
 			aggregation,
+			sceneAgeDateExpr,
 			fallback,
 			performerTable,
 			performersScenesTable,
@@ -1391,6 +1429,18 @@ func (qb *SceneStore) ResetActivity(ctx context.Context, id int, resetResume boo
 
 func (qb *SceneStore) GetURLs(ctx context.Context, sceneID int) ([]string, error) {
 	return scenesURLsTableMgr.get(ctx, sceneID)
+}
+
+func (qb *SceneStore) GetLockedFields(ctx context.Context, sceneID int) ([]models.SceneLockableField, error) {
+	v, err := scenesLockedFieldsTableMgr.get(ctx, sceneID)
+	if err != nil {
+		return nil, err
+	}
+	return sliceutil.Map(v, func(f string) models.SceneLockableField { return models.SceneLockableField(f) }), nil
+}
+
+func lockedFieldStrings(v []models.SceneLockableField) []string {
+	return sliceutil.Map(v, models.SceneLockableField.String)
 }
 
 func (qb *SceneStore) GetCover(ctx context.Context, sceneID int) ([]byte, error) {
@@ -1466,6 +1516,72 @@ func (qb *SceneStore) AddGalleryIDs(ctx context.Context, sceneID int, galleryIDs
 
 func (qb *SceneStore) GetStashIDs(ctx context.Context, sceneID int) ([]models.StashID, error) {
 	return sceneRepository.stashIDs.get(ctx, sceneID)
+}
+
+// QueueFingerprintSubmissions marks the fingerprints of sceneIDs as pending
+// submission to endpoint. Scenes without a stash ID for endpoint are ignored.
+func (qb *SceneStore) QueueFingerprintSubmissions(ctx context.Context, endpoint string, sceneIDs []int) error {
+	if len(sceneIDs) == 0 {
+		return nil
+	}
+	t := scenesStashIDsJoinTable
+	q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": true}).Where(
+		t.Col("endpoint").Eq(endpoint),
+		t.Col(sceneIDColumn).In(sceneIDs),
+	)
+	if _, err := exec(ctx, q); err != nil {
+		return fmt.Errorf("queueing fingerprint submissions: %w", err)
+	}
+	return nil
+}
+
+// ClearFingerprintSubmissions marks the fingerprints of scenes as no longer pending
+// submission to endpoint. stashIDs maps each scene ID to the stash ID its fingerprints
+// were submitted for; a scene re-matched to another stash ID since stays pending.
+func (qb *SceneStore) ClearFingerprintSubmissions(ctx context.Context, endpoint string, stashIDs map[int]string) error {
+	t := scenesStashIDsJoinTable
+	for sceneID, stashID := range stashIDs {
+		q := dialect.Update(t).Set(goqu.Record{"fingerprints_pending": false}).Where(
+			t.Col("endpoint").Eq(endpoint),
+			t.Col(sceneIDColumn).Eq(sceneID),
+			t.Col("stash_id").Eq(stashID),
+		)
+		if _, err := exec(ctx, q); err != nil {
+			return fmt.Errorf("clearing fingerprint submissions: %w", err)
+		}
+	}
+	return nil
+}
+
+func (qb *SceneStore) pendingFingerprintsQuery(endpoint string) *goqu.SelectDataset {
+	t := scenesStashIDsJoinTable
+	return dialect.From(t).Where(
+		t.Col("endpoint").Eq(endpoint),
+		t.Col("fingerprints_pending").Eq(1),
+	)
+}
+
+// FindPendingFingerprintSubmissions returns the IDs of scenes with fingerprints pending submission to endpoint.
+func (qb *SceneStore) FindPendingFingerprintSubmissions(ctx context.Context, endpoint string) ([]int, error) {
+	q := qb.pendingFingerprintsQuery(endpoint).Select(scenesStashIDsJoinTable.Col(sceneIDColumn)).Order(scenesStashIDsJoinTable.Col(sceneIDColumn).Asc())
+	const single = false
+	var ret []int
+	if err := queryFunc(ctx, q, single, func(rows *sqlx.Rows) error {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ret = append(ret, id)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("finding pending fingerprint submissions: %w", err)
+	}
+	return ret, nil
+}
+
+// CountPendingFingerprintSubmissions returns the number of scenes with fingerprints pending submission to endpoint.
+func (qb *SceneStore) CountPendingFingerprintSubmissions(ctx context.Context, endpoint string) (int, error) {
+	return count(ctx, qb.pendingFingerprintsQuery(endpoint).Select(goqu.COUNT("*")))
 }
 
 func (qb *SceneStore) FindDuplicates(ctx context.Context, distance int, durationDiff float64, filter *models.SceneFilterType) ([][]*models.Scene, error) {

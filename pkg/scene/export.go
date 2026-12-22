@@ -45,11 +45,16 @@ func ToBasicJSON(ctx context.Context, reader ExportGetter, scene *models.Scene) 
 		newSceneJSON.Date = scene.Date.String()
 	}
 
+	if scene.ProductionDate != nil {
+		newSceneJSON.ProductionDate = scene.ProductionDate.String()
+	}
+
 	if scene.Rating != nil {
 		newSceneJSON.Rating = *scene.Rating
 	}
 
 	newSceneJSON.Organized = scene.Organized
+	newSceneJSON.LockedFields = scene.LockedFields.List()
 
 	for _, f := range scene.Files.List() {
 		newSceneJSON.Files = append(newSceneJSON.Files, f.Base().Path)

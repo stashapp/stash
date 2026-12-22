@@ -52,10 +52,15 @@ func (r *mutationResolver) SceneCreate(ctx context.Context, input models.SceneCr
 	newScene.Rating = input.Rating100
 	newScene.Organized = translator.bool(input.Organized)
 	newScene.StashIDs = models.NewRelatedStashIDs(models.StashIDInputs(input.StashIds).ToStashIDs())
+	newScene.LockedFields = models.NewRelatedValues(sliceutil.Unique(input.LockedFields))
 
 	newScene.Date, err = translator.datePtr(input.Date)
 	if err != nil {
 		return nil, fmt.Errorf("converting date: %w", err)
+	}
+	newScene.ProductionDate, err = translator.datePtr(input.ProductionDate)
+	if err != nil {
+		return nil, fmt.Errorf("converting production date: %w", err)
 	}
 	newScene.StudioID, err = translator.intPtrFromString(input.StudioID)
 	if err != nil {
@@ -207,12 +212,23 @@ func scenePartialFromInput(input models.SceneUpdateInput, translator changesetTr
 	if err != nil {
 		return nil, fmt.Errorf("converting date: %w", err)
 	}
+	updatedScene.ProductionDate, err = translator.optionalDate(input.ProductionDate, "production_date")
+	if err != nil {
+		return nil, fmt.Errorf("converting production date: %w", err)
+	}
 	updatedScene.StudioID, err = translator.optionalIntFromString(input.StudioID, "studio_id")
 	if err != nil {
 		return nil, fmt.Errorf("converting studio id: %w", err)
 	}
 
 	updatedScene.URLs = translator.optionalURLs(input.Urls, input.URL)
+
+	if translator.hasField("locked_fields") {
+		updatedScene.LockedFields = &models.UpdateValues[models.SceneLockableField]{
+			Values: sliceutil.Unique(input.LockedFields),
+			Mode:   models.RelationshipUpdateModeSet,
+		}
+	}
 
 	updatedScene.PrimaryFileID, err = translator.fileIDPtrFromString(input.PrimaryFileID)
 	if err != nil {
@@ -269,6 +285,13 @@ func (r *mutationResolver) sceneUpdate(ctx context.Context, input models.SceneUp
 	if err != nil {
 		return nil, err
 	}
+
+	if err := originalScene.LoadLockState(ctx, qb); err != nil {
+		return nil, err
+	}
+
+	// locked fields are skipped, the rest of the update still applies
+	scene.SkipLockedFields(originalScene, updatedScene, "Scene update")
 
 	// ensure that title is set where scene has no file
 	if updatedScene.Title.Set && updatedScene.Title.Value == "" {
@@ -377,6 +400,10 @@ func (r *mutationResolver) BulkSceneUpdate(ctx context.Context, input BulkSceneU
 	if err != nil {
 		return nil, fmt.Errorf("converting date: %w", err)
 	}
+	updatedScene.ProductionDate, err = translator.optionalDate(input.ProductionDate, "production_date")
+	if err != nil {
+		return nil, fmt.Errorf("converting production date: %w", err)
+	}
 	updatedScene.StudioID, err = translator.optionalIntFromString(input.StudioID, "studio_id")
 	if err != nil {
 		return nil, fmt.Errorf("converting studio id: %w", err)
@@ -422,18 +449,34 @@ func (r *mutationResolver) BulkSceneUpdate(ctx context.Context, input BulkSceneU
 		qb := r.repository.Scene
 
 		for _, sceneID := range sceneIDs {
-			scene, err := qb.UpdatePartial(ctx, sceneID, updatedScene)
+			original, err := qb.Find(ctx, sceneID)
+			if err != nil {
+				return err
+			}
+			if original == nil {
+				return fmt.Errorf("scene with id %d not found", sceneID)
+			}
+
+			if err := original.LoadLockState(ctx, qb); err != nil {
+				return err
+			}
+
+			// bulk edits skip locked fields rather than failing the whole batch
+			partial := updatedScene
+			scene.SkipLockedFields(original, &partial, "Bulk update")
+
+			updated, err := qb.UpdatePartial(ctx, sceneID, partial)
 			if err != nil {
 				return err
 			}
 
 			if customFields != nil {
-				if err := qb.SetCustomFields(ctx, scene.ID, *customFields); err != nil {
+				if err := qb.SetCustomFields(ctx, updated.ID, *customFields); err != nil {
 					return err
 				}
 			}
 
-			ret = append(ret, scene)
+			ret = append(ret, updated)
 		}
 
 		return nil
@@ -1319,11 +1362,12 @@ func (r *mutationResolver) SceneDeleteO(ctx context.Context, id string, t []*tim
 }
 
 func (r *mutationResolver) SceneGenerateScreenshot(ctx context.Context, id string, at *float64) (string, error) {
+	var jobID int
 	if at != nil {
-		manager.GetInstance().GenerateScreenshot(ctx, id, *at)
+		jobID = manager.GetInstance().GenerateScreenshot(ctx, id, *at)
 	} else {
-		manager.GetInstance().GenerateDefaultScreenshot(ctx, id)
+		jobID = manager.GetInstance().GenerateDefaultScreenshot(ctx, id)
 	}
 
-	return "todo", nil
+	return strconv.Itoa(jobID), nil
 }
