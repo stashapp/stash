@@ -3,13 +3,12 @@ package gallery
 import (
 	"context"
 	"fmt"
-	"path/filepath"
-	"strings"
 
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/plugin"
 	"github.com/stashapp/stash/pkg/plugin/hook"
+	"github.com/stashapp/stash/pkg/scene"
 )
 
 type ScanCreatorUpdater interface {
@@ -22,10 +21,7 @@ type ScanCreatorUpdater interface {
 	AddFileID(ctx context.Context, id int, fileID models.FileID) error
 }
 
-type ScanSceneFinderUpdater interface {
-	FindByPath(ctx context.Context, p string) ([]*models.Scene, error)
-	AddGalleryIDs(ctx context.Context, sceneID int, galleryIDs []int) error
-}
+type ScanSceneFinderUpdater = scene.GalleryAssociator
 
 type ScanImageFinderUpdater interface {
 	FindByZipFileID(ctx context.Context, zipFileID models.FileID) ([]*models.Image, error)
@@ -155,22 +151,5 @@ func (h *ScanHandler) associateScene(ctx context.Context, existing []*models.Gal
 		galleryIDs[i] = g.ID
 	}
 
-	path := f.Base().Path
-	withoutExt := strings.TrimSuffix(path, filepath.Ext(path)) + ".*"
-
-	// find scenes with a file that matches
-	scenes, err := h.SceneFinderUpdater.FindByPath(ctx, withoutExt)
-	if err != nil {
-		return err
-	}
-
-	for _, scene := range scenes {
-		// found related Scene
-		logger.Infof("associate: Gallery %s is related to scene: %d", path, scene.ID)
-		if err := h.SceneFinderUpdater.AddGalleryIDs(ctx, scene.ID, galleryIDs); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return scene.AssociateGallery(ctx, h.SceneFinderUpdater, f.Base().Path, galleryIDs)
 }
