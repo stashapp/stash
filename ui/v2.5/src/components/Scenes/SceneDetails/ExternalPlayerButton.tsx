@@ -16,6 +16,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
 }) => {
   const isAndroid = /(android)/i.test(navigator.userAgent);
   const isAppleDevice = /(ipod|iphone|ipad)/i.test(navigator.userAgent);
+  const isQuest = /(quest)/i.test(navigator.userAgent);
   const intl = useIntl();
   const { configuration } = useConfigurationContext();
   const showOpenExternal = configuration.ui.showOpenExternal ?? true;
@@ -24,7 +25,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
   // Get only file name from the full path.
   const fileName = files[0].path?.split("/").pop()?.split("\\").pop() ?? "";
 
-  if (!paths?.stream || (!isAndroid && !isAppleDevice && !showOpenExternal))
+  if (!paths?.stream || (!isAndroid && !isAppleDevice && !isQuest && !showOpenExternal ))
     return <span />;
 
   const { stream } = paths;
@@ -32,17 +33,18 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
 
   let url: string | undefined;
   const streamURL = new URL(stream);
-  if (isAndroid) {
+  if (isAndroid && !isQuest) {
     const scheme = streamURL.protocol.slice(0, -1);
+    streamURL.href = stream + "/" + encodeURIComponent(fileName)
     streamURL.hash = `Intent;action=android.intent.action.VIEW;scheme=${scheme};type=video/mp4;S.title=${encodeURIComponent(
       title
-    )};end`;
+    )};end;`;
 
     // #4401 - not allowed to set the protocol from a "special" protocol to a non-special protocol
     url = streamURL
       .toString()
       .replace(new RegExp(`^${streamURL.protocol}`), "intent:");
-  } else if (isAppleDevice) {
+    } else if (isAppleDevice) {
     streamURL.host = "x-callback-url";
     streamURL.port = "";
     streamURL.pathname = "stream";
@@ -62,7 +64,7 @@ export const ExternalPlayerButton: React.FC<IExternalPlayerButtonProps> = ({
       variant="secondary"
       title={intl.formatMessage({ id: "actions.open_in_external_player" })}
     >
-      <a href={url}>
+      <a href={url}> &nbsp; Open Ext. &nbsp; &nbsp;
         <Icon icon={faExternalLinkAlt} color="white" />
       </a>
     </Button>

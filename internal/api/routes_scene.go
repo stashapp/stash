@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -68,7 +69,7 @@ func (rs sceneRoutes) Routes() chi.Router {
 		r.Get("/stream.mpd", rs.StreamDASH)
 		r.Get("/stream.mpd/{segment}_v.webm", rs.StreamDASHVideoSegment)
 		r.Get("/stream.mpd/{segment}_a.webm", rs.StreamDASHAudioSegment)
-		r.Get("/stream/{streamOrgFile}", rs.StreamDirect)
+		r.Get("/stream/{streamOrgFile}", rs.StreamOrgDirect)
 		r.Get("/screenshot", rs.Screenshot)
 		r.Get("/preview", rs.Preview)
 		r.Get("/webp", rs.Webp)
@@ -96,6 +97,22 @@ func (rs sceneRoutes) StreamDirect(w http.ResponseWriter, r *http.Request) {
 		TxnManager:       rs.txnManager,
 		SceneCoverGetter: rs.sceneFinder,
 	}
+	ss.StreamSceneDirect(scene, w, r)
+}
+
+func (rs sceneRoutes) StreamOrgDirect(w http.ResponseWriter, r *http.Request) {
+	scene := r.Context().Value(sceneKey).(*models.Scene)
+	ss := manager.SceneServer{
+		TxnManager:       rs.txnManager,
+		SceneCoverGetter: rs.sceneFinder,
+	}
+
+	orgFile, err := url.PathUnescape(chi.URLParam(r, "streamOrgFile"))
+	if err != nil || orgFile != scene.Files.Primary().Basename {
+		http.Error(w, "Invalid Stream File Name.", http.StatusBadRequest)
+		return
+	}
+
 	ss.StreamSceneDirect(scene, w, r)
 }
 
