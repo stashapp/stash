@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stashapp/stash/pkg/logger"
+	"github.com/stashapp/stash/pkg/match"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/sliceutil"
 	"github.com/stashapp/stash/pkg/utils"
@@ -41,6 +42,14 @@ type sceneRelationships struct {
 	result                   *scrapeResult
 	fieldOptions             map[string]*FieldOptions
 	skipSingleNamePerformers bool
+	// scrapedCover is the processed cover image from the scrape result, or nil.
+	scrapedCover []byte
+	// deferredImages collects image updates that are applied after the
+	// transaction has committed.
+	deferredImages *deferredImageCollector
+	// cache is optional. If set, entity lookups are cached and newly created
+	// entities are added to it.
+	cache *match.LookupCache
 }
 
 func (g sceneRelationships) studio(ctx context.Context) (*int, error) {
@@ -67,7 +76,25 @@ func (g sceneRelationships) studio(ctx context.Context) (*int, error) {
 			return &studioID, nil
 		}
 	} else if createMissing {
-		return createMissingStudio(ctx, endpoint, g.studioReaderWriter, scraped)
+		// a studio with the same identity may have been created earlier in this run
+		if g.cache != nil {
+			if id, found := g.cache.Studio(endpoint, scraped.RemoteSiteID, scraped.Name); found && id != nil {
+				// only return value if different to current
+				if existingID == nil || *existingID != *id {
+					return id, nil
+				}
+				return nil, nil
+			}
+		}
+
+		id, err := createMissingStudio(ctx, endpoint, g.studioReaderWriter, scraped, g.deferredImages, g.cache)
+		if err != nil {
+			return nil, err
+		}
+
+		cacheStudio(g.cache, endpoint, scraped)
+
+		return id, nil
 	}
 
 	return nil, nil
@@ -108,7 +135,7 @@ func (g sceneRelationships) performers(ctx context.Context, allowedGenders []mod
 			}
 		}
 
-		performerID, err := getPerformerID(ctx, endpoint, g.performerCreator, p, createMissing, g.skipSingleNamePerformers)
+		performerID, err := getPerformerID(ctx, endpoint, g.performerCreator, p, createMissing, g.skipSingleNamePerformers, g.deferredImages, g.cache)
 		if err != nil {
 			if errors.Is(err, ErrSkipSingleNamePerformer) {
 				singleNamePerformerSkipped = true
@@ -172,6 +199,14 @@ func (g sceneRelationships) tags(ctx context.Context) ([]int, error) {
 
 			tagIDs = sliceutil.AppendUnique(tagIDs, int(tagID))
 		} else if createMissing {
+			// a tag with the same identity may have been created earlier in this run
+			if g.cache != nil {
+				if id, found := g.cache.Tag(endpoint, t.RemoteSiteID, t.Name); found && id != nil {
+					tagIDs = sliceutil.AppendUnique(tagIDs, *id)
+					continue
+				}
+			}
+
 			newTag := t.ToTag(endpoint, nil)
 
 			err := g.tagCreator.Create(ctx, &models.CreateTagInput{
@@ -182,6 +217,10 @@ func (g sceneRelationships) tags(ctx context.Context) ([]int, error) {
 			}
 
 			tagIDs = append(tagIDs, newTag.ID)
+
+			if g.cache != nil {
+				g.cache.AddTag(newTag.ID, endpoint, t)
+			}
 		}
 	}
 
@@ -257,10 +296,23 @@ func (g sceneRelationships) stashIDs(ctx context.Context, setUpdateTime bool) ([
 	return stashIDs, nil
 }
 
-func (g sceneRelationships) cover(ctx context.Context) ([]byte, error) {
-	scraped := g.result.result.Image
+// cacheStudio adds a scraped studio and its parent hierarchy to the cache.
+func cacheStudio(cache *match.LookupCache, endpoint string, s *models.ScrapedStudio) {
+	if cache == nil || s == nil {
+		return
+	}
 
-	if scraped == nil || *scraped == "" {
+	if s.StoredID != nil {
+		if id, err := strconv.Atoi(*s.StoredID); err == nil {
+			cache.AddStudio(id, endpoint, s)
+		}
+	}
+
+	cacheStudio(cache, endpoint, s.Parent)
+}
+
+func (g sceneRelationships) cover(ctx context.Context) ([]byte, error) {
+	if len(g.scrapedCover) == 0 {
 		return nil, nil
 	}
 
@@ -270,14 +322,9 @@ func (g sceneRelationships) cover(ctx context.Context) ([]byte, error) {
 		logger.Errorf("Error getting scene cover: %v", err)
 	}
 
-	data, err := utils.ProcessImageInput(ctx, *scraped)
-	if err != nil {
-		return nil, fmt.Errorf("error processing image input: %w", err)
-	}
-
 	// only return if different
-	if !bytes.Equal(existingCover, data) {
-		return data, nil
+	if !bytes.Equal(existingCover, g.scrapedCover) {
+		return g.scrapedCover, nil
 	}
 
 	return nil, nil

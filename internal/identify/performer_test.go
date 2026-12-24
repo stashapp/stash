@@ -5,11 +5,33 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stashapp/stash/pkg/match"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/models/mocks"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
+
+func Test_getPerformerID_cached(t *testing.T) {
+	const endpoint = "endpoint"
+
+	name := "cached performer"
+	const id = 7
+
+	cache := match.NewLookupCache()
+	cache.AddPerformer(id, endpoint, &models.ScrapedPerformer{Name: &name})
+
+	// no Create expectation: creating a performer would fail the test
+	db := mocks.NewDatabase()
+
+	p := &models.ScrapedPerformer{Name: &name}
+	got, err := getPerformerID(testCtx, endpoint, db.Performer, p, true, false, nil, cache)
+	assert.NoError(t, err)
+
+	expected := id
+	assert.Equal(t, &expected, got)
+}
 
 func Test_getPerformerID(t *testing.T) {
 	const (
@@ -132,7 +154,7 @@ func Test_getPerformerID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := getPerformerID(testCtx, tt.args.endpoint, db.Performer, tt.args.p, tt.args.createMissing, tt.args.skipSingleName)
+			got, err := getPerformerID(testCtx, tt.args.endpoint, db.Performer, tt.args.p, tt.args.createMissing, tt.args.skipSingleName, nil, nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("getPerformerID() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -214,7 +236,7 @@ func Test_createMissingPerformer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := createMissingPerformer(testCtx, tt.args.endpoint, db.Performer, tt.args.p)
+			got, err := createMissingPerformer(testCtx, tt.args.endpoint, db.Performer, tt.args.p, nil, nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("createMissingPerformer() error = %v, wantErr %v", err, tt.wantErr)
 				return
