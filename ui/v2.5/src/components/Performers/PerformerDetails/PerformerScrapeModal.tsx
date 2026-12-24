@@ -7,6 +7,7 @@ import { ModalComponent } from "src/components/Shared/Modal";
 import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { useScrapePerformerList } from "src/core/StashService";
 import { useDebounce } from "src/hooks/debounce";
+import { PerformerSearchResult } from "./PerformerStashBoxModal";
 
 const CLASSNAME = "PerformerScrapeModal";
 const CLASSNAME_LIST = `${CLASSNAME}-list`;
@@ -32,6 +33,7 @@ const PerformerScrapeModal: React.FC<IProps> = ({
   const { data, loading } = useScrapePerformerList(scraper.id, query);
 
   const performers = data?.scrapeSinglePerformer ?? [];
+  const hasImages = performers.some((p) => p.images?.length);
 
   const onInputChange = useDebounce(setQuery, 500);
 
@@ -62,17 +64,23 @@ const PerformerScrapeModal: React.FC<IProps> = ({
           </div>
         ) : (
           <ul className={CLASSNAME_LIST}>
-            {performers.map((p, i) => (
-              <li key={i}>
-                <Button
-                  variant="link"
-                  onClick={() => onSelectPerformer(p, scraper)}
-                >
-                  {p.name}
-                  {p.disambiguation && ` (${p.disambiguation})`}
-                </Button>
-              </li>
-            ))}
+            {performers.map((p, i) =>
+              hasImages ? (
+                <li key={i} onClick={() => onSelectPerformer(p, scraper)}>
+                  <PerformerSearchResult performer={p} />
+                </li>
+              ) : (
+                <li key={i}>
+                  <Button
+                    variant="link"
+                    onClick={() => onSelectPerformer(p, scraper)}
+                  >
+                    {p.name}
+                    {p.disambiguation && ` (${p.disambiguation})`}
+                  </Button>
+                </li>
+              )
+            )}
           </ul>
         )}
       </div>
