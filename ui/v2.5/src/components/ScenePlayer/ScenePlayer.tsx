@@ -838,8 +838,11 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       }
 
       return () => {
+        // on unmount the player is disposed first; calling markers() then would
+        // create a new plugin whose ready callback runs against a null element
+        if (player.isDisposed()) return;
         player.off("loadedmetadata", handleLoadMetadata);
-        const markers = player!.markers();
+        const markers = player.markers();
         markers.clearMarkers();
       };
     }, [getPlayer, scene, loadMarkers]);
