@@ -930,13 +930,15 @@ func (qb *PerformerStore) FindByStashIDStatus(ctx context.Context, hasStashID bo
 	table := qb.table()
 	sq := dialect.From(table).LeftJoin(
 		performersStashIDsJoinTable,
-		goqu.On(table.Col(idColumn).Eq(performersStashIDsJoinTable.Col(performerIDColumn))),
+		goqu.On(
+			table.Col(idColumn).Eq(performersStashIDsJoinTable.Col(performerIDColumn)),
+			performersStashIDsJoinTable.Col("endpoint").Eq(stashboxEndpoint),
+		),
 	).Select(table.Col(idColumn))
 
 	if hasStashID {
 		sq = sq.Where(
 			performersStashIDsJoinTable.Col("stash_id").IsNotNull(),
-			performersStashIDsJoinTable.Col("endpoint").Eq(stashboxEndpoint),
 		)
 	} else {
 		sq = sq.Where(

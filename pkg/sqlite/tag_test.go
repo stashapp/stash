@@ -1878,3 +1878,61 @@ func TestTagQueryCustomFields(t *testing.T) {
 // TODO All
 // TODO AllSlim
 // TODO Query
+
+func TestTagStore_FindByStashIDStatus(t *testing.T) {
+	const (
+		endpoint      = "endpoint"
+		otherEndpoint = "other endpoint"
+	)
+
+	runWithRollbackTxn(t, "", func(t *testing.T, ctx context.Context) {
+		qb := db.Tag
+
+		create := func(name string, endpoints ...string) int {
+			stashIDs := []models.StashID{}
+			for _, e := range endpoints {
+				stashIDs = append(stashIDs, models.StashID{StashID: name, Endpoint: e})
+			}
+
+			tag := models.Tag{
+				Name:     name,
+				StashIDs: models.NewRelatedStashIDs(stashIDs),
+			}
+			if err := qb.Create(ctx, &models.CreateTagInput{Tag: &tag}); err != nil {
+				t.Fatalf("Error creating tag: %s", err.Error())
+			}
+
+			return tag.ID
+		}
+
+		none := create("no stash id")
+		this := create("this endpoint", endpoint)
+		other := create("other endpoint", otherEndpoint)
+		both := create("both endpoints", endpoint, otherEndpoint)
+
+		find := func(hasStashID bool) []int {
+			found, err := qb.FindByStashIDStatus(ctx, hasStashID, endpoint)
+			if err != nil {
+				t.Fatalf("TagStore.FindByStashIDStatus() error = %v", err)
+			}
+
+			var ids []int
+			for _, o := range found {
+				ids = append(ids, o.ID)
+			}
+			return ids
+		}
+
+		assert := assert.New(t)
+
+		tagged := find(true)
+		assert.Subset(tagged, []int{this, both})
+		assert.NotContains(tagged, none)
+		assert.NotContains(tagged, other)
+
+		untagged := find(false)
+		assert.Subset(untagged, []int{none, other})
+		assert.NotContains(untagged, this)
+		assert.NotContains(untagged, both)
+	})
+}
