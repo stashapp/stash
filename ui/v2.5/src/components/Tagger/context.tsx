@@ -23,7 +23,7 @@ import { ITaggerSource, SCRAPER_PREFIX, STASH_BOX_PREFIX } from "./constants";
 import { errorToString } from "src/utils";
 import { mergeStudioStashIDs } from "./utils";
 import { useTaggerConfig } from "./config";
-import { useMonitorJob } from "src/utils/job";
+import { JobFragment, useMonitorJob } from "src/utils/job";
 
 export interface ITaggerContextState {
   config: ITaggerConfig;
@@ -113,6 +113,15 @@ export interface ISceneQueryResult {
   results?: IScrapedScene[];
   error?: string;
 }
+
+// Hooks can't run in a loop, so each fingerprint job gets its own monitor.
+const FingerprintJobMonitor: React.FC<{
+  jobID: string;
+  onComplete: (job?: JobFragment) => void;
+}> = ({ jobID, onComplete }) => {
+  useMonitorJob(jobID, onComplete);
+  return null;
+};
 
 export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
   children,
@@ -232,26 +241,28 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
 
   // Maps each stash-box endpoint to its running fingerprint submission job.
   // A job can wait behind other tasks, so it must not block submitting to
-  // other endpoints. Only the selected endpoint's job is monitored; another
-  // endpoint's entry is cleared once it is selected again and its job is found
-  // to have finished.
+  // other endpoints. Every job is monitored, whichever endpoint is selected.
   const [fingerprintJobIDs, setFingerprintJobIDs] = useState<
     Record<string, string>
   >({});
-  const fingerprintJobID = fingerprintEndpoint
+  const selectedEndpointJobID = fingerprintEndpoint
     ? fingerprintJobIDs[fingerprintEndpoint]
     : undefined;
-  useMonitorJob(fingerprintJobID, (job) => {
+
+  function onFingerprintJobComplete(
+    endpoint: string,
+    jobID: string,
+    job?: JobFragment
+  ) {
     setFingerprintJobIDs((current) => {
+      if (current[endpoint] !== jobID) return current;
       const next = { ...current };
-      for (const [endpoint, id] of Object.entries(next)) {
-        if (id === fingerprintJobID) delete next[endpoint];
-      }
+      delete next[endpoint];
       return next;
     });
     if (job?.error) Toast.error(job.error);
-    if (fingerprintEndpoint) refetchPendingFingerprints();
-  });
+    if (endpoint === fingerprintEndpoint) refetchPendingFingerprints();
+  }
 
   const [queueFingerprintsMutation] =
     GQL.useQueueStashBoxFingerprintsMutation();
@@ -954,9 +965,16 @@ export const TaggerContext: React.FC<React.PropsWithChildren<unknown>> = ({
         submitFingerprints,
         pendingFingerprintCount:
           pendingFingerprintData?.pendingStashBoxFingerprintCount ?? 0,
-        submittingFingerprints: !!fingerprintJobID,
+        submittingFingerprints: !!selectedEndpointJobID,
       }}
     >
+      {Object.entries(fingerprintJobIDs).map(([endpoint, jobID]) => (
+        <FingerprintJobMonitor
+          key={endpoint}
+          jobID={jobID}
+          onComplete={(job) => onFingerprintJobComplete(endpoint, jobID, job)}
+        />
+      ))}
       {children}
     </TaggerStateContext.Provider>
   );
