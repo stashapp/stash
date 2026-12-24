@@ -166,6 +166,17 @@ export const queryFindScenesByID = (sceneIDs: number[]) =>
     },
   });
 
+export const useFindScenesAssociatedFiles = (
+  sceneIDs: number[],
+  skip: boolean
+) =>
+  GQL.useFindScenesAssociatedFilesQuery({
+    variables: { ids: sceneIDs },
+    skip,
+    // sidecar files may have changed on disk since the last fetch
+    fetchPolicy: "network-only",
+  });
+
 export const queryFindFullScenesByID = (sceneIDs: number[]) =>
   client.query<GQL.FindFullScenesQuery>({
     query: GQL.FindFullScenesDocument,
