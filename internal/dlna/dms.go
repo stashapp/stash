@@ -49,6 +49,7 @@ import (
 
 	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/models"
+	"github.com/stashapp/stash/pkg/utils"
 )
 
 type SceneFinder interface {
@@ -395,13 +396,14 @@ func (me *Server) soapActionResponse(sa upnp.SoapAction, actionRequestXML []byte
 
 // Handle a service control HTTP request.
 func (me *Server) serviceControlHandler(w http.ResponseWriter, r *http.Request) {
-	clientIp, _, _ := net.SplitHostPort(r.RemoteAddr)
+	// an unparseable address yields nil, which String() renders as "<nil>", as before
+	clientIP, _ := utils.ParseRemoteIP(r.RemoteAddr)
 
-	ip := net.ParseIP(clientIp).String()
+	ip := clientIP.String()
 	if !me.ipWhitelistManager.ipAllowed(ip) {
 		// only log if we haven't seen it
 		if !me.ipWhitelistManager.addRecent(ip) {
-			logger.Infof("not allowed client %s", clientIp)
+			logger.Infof("not allowed client %s", r.RemoteAddr)
 		}
 
 		http.Error(w, "forbidden", http.StatusForbidden)
