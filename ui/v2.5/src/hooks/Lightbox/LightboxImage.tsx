@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import * as GQL from "src/core/generated-graphql";
 
 const ZOOM_STEP = 1.1;
@@ -94,7 +100,6 @@ export const LightboxImage: React.FC<IProps> = ({
   onRight,
   isVideo,
 }) => {
-  const [defaultZoom, setDefaultZoom] = useState(1);
   const [moving, setMoving] = useState(false);
   const [positionX, setPositionX] = useState(0);
   const [positionY, setPositionY] = useState(0);
@@ -102,165 +107,141 @@ export const LightboxImage: React.FC<IProps> = ({
   const [imageHeight, setImageHeight] = useState(height);
   const [boxWidth, setBoxWidth] = useState(0);
   const [boxHeight, setBoxHeight] = useState(0);
-  const dimensionsProvided = width > 0 && height > 0;
 
   const mouseDownEvent = useRef<MouseEvent>();
   const resetPositionRef = useRef(resetPosition);
 
-  const container = React.createRef<HTMLDivElement>();
+  const container = useRef<HTMLDivElement | null>(null);
   const startPoints = useRef<number[]>([0, 0]);
   const pointerCache = useRef<React.PointerEvent[]>([]);
   const prevDiff = useRef<number | undefined>();
 
   const scrollAttempts = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = container.current;
-    if (box) {
+    if (!box) return;
+
+    const updateSize = () => {
       setBoxWidth(box.offsetWidth);
       setBoxHeight(box.offsetHeight);
-    }
+    };
 
-    function toggleVideoPlay() {
-      if (container.current) {
-        const openVideo = container.current.getElementsByTagName("video");
-        if (openVideo.length > 0) {
-          const rect = openVideo[0].getBoundingClientRect();
-          if (Math.abs(rect.x) < document.body.clientWidth / 2) {
-            openVideo[0].play();
-          } else {
-            openVideo[0].pause();
-          }
-        }
-      }
-    }
+    updateSize();
 
-    setTimeout(() => {
-      toggleVideoPlay();
-    }, 250);
-  }, [container]);
-
-  useEffect(() => {
-    if (dimensionsProvided) {
-      return;
-    }
-    let mounted = true;
-    const img = new Image();
-    function onLoad() {
-      if (mounted) {
-        setImageWidth(img.width);
-        setImageHeight(img.height);
-      }
-    }
-
-    img.onload = onLoad;
-    img.src = src;
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(box);
 
     return () => {
-      mounted = false;
+      observer.disconnect();
     };
-  }, [src, dimensionsProvided]);
+  }, []);
+
+  useEffect(() => {
+    if (!isVideo) return;
+    const video = container.current?.querySelector("video");
+    if (!video) return;
+
+    if (current) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [current, isVideo]);
+
+  useEffect(() => {
+    if (!src) {
+      setImageWidth(width);
+      setImageHeight(height);
+      return;
+    }
+
+    const img = container.current?.querySelector("img");
+    if (img?.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setImageWidth(img.naturalWidth);
+      setImageHeight(img.naturalHeight);
+      return;
+    }
+
+    const video = container.current?.querySelector("video");
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      setImageWidth(video.videoWidth);
+      setImageHeight(video.videoHeight);
+      return;
+    }
+
+    setImageWidth(width);
+    setImageHeight(height);
+  }, [src, width, height]);
+
+  const onMediaLoad = useCallback(
+    (ev: React.SyntheticEvent<HTMLImageElement | HTMLVideoElement>) => {
+      const target = ev.currentTarget;
+      if (target instanceof HTMLImageElement) {
+        if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+          setImageWidth(target.naturalWidth);
+          setImageHeight(target.naturalHeight);
+        }
+      } else if (target instanceof HTMLVideoElement) {
+        if (target.videoWidth > 0 && target.videoHeight > 0) {
+          setImageWidth(target.videoWidth);
+          setImageHeight(target.videoHeight);
+        }
+      }
+    },
+    []
+  );
+
+  const ready =
+    imageWidth > 0 && imageHeight > 0 && boxWidth > 0 && boxHeight > 0;
+  const defaultZoom = ready
+    ? calculateDefaultZoom(
+        imageWidth,
+        imageHeight,
+        boxWidth,
+        boxHeight,
+        displayMode,
+        scaleUp
+      )
+    : 1;
 
   const minMaxY = useCallback(
-    (appliedZoom: number) => {
-      let minY: number, maxY: number;
-      const inBounds = appliedZoom * imageHeight <= boxHeight;
-
-      // NOTE: I don't even know how these work, but they do
-      if (!inBounds) {
-        if (imageHeight > boxHeight) {
-          minY =
-            (appliedZoom * imageHeight - imageHeight) / 2 -
-            appliedZoom * imageHeight +
-            boxHeight;
-          maxY = (appliedZoom * imageHeight - imageHeight) / 2;
-        } else {
-          minY = (boxHeight - appliedZoom * imageHeight) / 2;
-          maxY = (appliedZoom * imageHeight - boxHeight) / 2;
-        }
-      } else {
-        minY = Math.min((boxHeight - imageHeight) / 2, 0);
-        maxY = minY;
+    (appliedZoom: number): [number, number] => {
+      const scaledHeight = appliedZoom * imageHeight;
+      if (scaledHeight > boxHeight) {
+        const maxY = (scaledHeight - boxHeight) / 2;
+        return [-maxY, maxY];
       }
-
-      return [minY, maxY];
+      return [0, 0];
     },
     [imageHeight, boxHeight]
   );
 
   const calculateInitialPosition = useCallback(
-    (appliedZoom: number) => {
-      // Center image from container's center
-      const newPositionX = Math.min((boxWidth - imageWidth) / 2, 0);
-      let newPositionY: number;
-
+    (appliedZoom: number): [number, number] => {
       if (displayMode === GQL.ImageLightboxDisplayMode.FitXy) {
-        newPositionY = Math.min((boxHeight - imageHeight) / 2, 0);
-      } else {
-        // otherwise, align image with container
-        const [minY, maxY] = minMaxY(appliedZoom);
-        if (!alignBottom) {
-          newPositionY = maxY;
-        } else {
-          newPositionY = minY;
-        }
+        return [0, 0];
       }
 
-      return [newPositionX, newPositionY];
+      const [minY, maxY] = minMaxY(appliedZoom);
+      return [0, alignBottom ? minY : maxY];
     },
-    [
-      displayMode,
-      boxWidth,
-      imageWidth,
-      boxHeight,
-      imageHeight,
-      alignBottom,
-      minMaxY,
-    ]
+    [displayMode, alignBottom, minMaxY]
   );
 
-  useEffect(() => {
-    // don't set anything until we have the dimensions
-    if (!imageWidth || !imageHeight || !boxWidth || !boxHeight) {
-      return;
-    }
+  useLayoutEffect(() => {
+    if (!ready) return;
 
-    if (!scaleUp && imageWidth < boxWidth && imageHeight < boxHeight) {
-      setDefaultZoom(1);
-      setPositionX(0);
-      setPositionY(0);
-      return;
-    }
-
-    // set initial zoom level based on options
-    const newZoom = calculateDefaultZoom(
-      imageWidth,
-      imageHeight,
-      boxWidth,
-      boxHeight,
-      displayMode,
-      scaleUp
-    );
-
-    setDefaultZoom(newZoom);
-
-    const [newPositionX, newPositionY] = calculateInitialPosition(newZoom * 1);
-
+    const [newPositionX, newPositionY] = calculateInitialPosition(defaultZoom);
     setPositionX(newPositionX);
     setPositionY(newPositionY);
 
-    if (alignBottom) {
-      scrollAttempts.current = scrollAttemptsBeforeChange;
-    } else {
-      scrollAttempts.current = -scrollAttemptsBeforeChange;
-    }
+    scrollAttempts.current = alignBottom
+      ? scrollAttemptsBeforeChange
+      : -scrollAttemptsBeforeChange;
   }, [
-    imageWidth,
-    imageHeight,
-    boxWidth,
-    boxHeight,
-    displayMode,
-    scaleUp,
+    ready,
+    defaultZoom,
     alignBottom,
     calculateInitialPosition,
     scrollAttemptsBeforeChange,
@@ -269,12 +250,13 @@ export const LightboxImage: React.FC<IProps> = ({
   useEffect(() => {
     if (resetPosition !== resetPositionRef.current) {
       resetPositionRef.current = resetPosition;
+      if (!ready) return;
 
       const [x, y] = calculateInitialPosition(zoom * defaultZoom);
       setPositionX(x);
       setPositionY(y);
     }
-  }, [zoom, defaultZoom, resetPosition, calculateInitialPosition]);
+  }, [ready, zoom, defaultZoom, resetPosition, calculateInitialPosition]);
 
   function getScrollMode(ev: React.WheelEvent) {
     if (ev.shiftKey) {
@@ -546,39 +528,39 @@ export const LightboxImage: React.FC<IProps> = ({
       className={`${CLASSNAME_IMAGE}`}
       onWheel={(e) => onContainerScroll(e)}
     >
-      {defaultZoom ? (
-        /* The transform is applied to this wrapper rather than the <img>
-           to work around a Safari rendering bug: `transform: scale` on
-           an <img> with very large intrinsic dimensions distorts the
-           image's aspect ratio. See #5087. */
-        <div
-          className={`${CLASSNAME_IMAGE}-wrapper`}
-          style={{
-            transform: `translate(${positionX}px, ${positionY}px) scale(${
-              defaultZoom * zoom
-            })`,
-          }}
-        >
-          <source srcSet={src} media="(min-width: 800px)" />
-          {/* XXbiome-ignore jsx-a11y/no-noninteractive-element-interactions */}
-          <ImageView
-            loop={isVideo}
-            src={src}
-            alt=""
-            draggable={false}
-            style={{ touchAction: "none" }}
-            onWheel={current ? (e) => onImageScroll(e) : undefined}
-            onMouseDown={onImageMouseDown}
-            onMouseUp={onImageMouseUp}
-            onMouseMove={onImageMouseOver}
-            onTouchStart={onTouchStart}
-            onTouchMove={onTouchMove}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
-            onPointerMove={onPointerMove}
-          />
-        </div>
-      ) : undefined}
+      {/* The transform is applied to this wrapper rather than the <img>
+          to work around a Safari rendering bug: `transform: scale` on
+          an <img> with very large intrinsic dimensions distorts the
+          image's aspect ratio. See #5087. */}
+      <div
+        className={`${CLASSNAME_IMAGE}-wrapper`}
+        style={{
+          transform: `translate(${positionX}px, ${positionY}px) scale(${
+            defaultZoom * zoom
+          })`,
+          visibility: ready ? undefined : "hidden",
+        }}
+      >
+        {/* XXbiome-ignore jsx-a11y/no-noninteractive-element-interactions */}
+        <ImageView
+          loop={isVideo}
+          src={src}
+          alt=""
+          draggable={false}
+          style={{ touchAction: "none" }}
+          onLoad={isVideo ? undefined : onMediaLoad}
+          onLoadedMetadata={isVideo ? onMediaLoad : undefined}
+          onWheel={current ? (e) => onImageScroll(e) : undefined}
+          onMouseDown={onImageMouseDown}
+          onMouseUp={onImageMouseUp}
+          onMouseMove={onImageMouseOver}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onPointerMove={onPointerMove}
+        />
+      </div>
     </div>
   );
 };
