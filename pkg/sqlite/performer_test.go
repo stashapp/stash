@@ -2670,6 +2670,13 @@ func TestPerformerStore_FindByStashIDStatus(t *testing.T) {
 			exclude:          []int{performerIdx2WithScene},
 			wantErr:          false,
 		},
+		{
+			name:             "!hasStashID with other endpoint",
+			hasStashID:       false,
+			stashboxEndpoint: getPerformerStringValue(performerIdxWithScene, "other endpoint"),
+			include:          []int{performerIdxWithScene, performerIdxWithTwoScenes},
+			wantErr:          false,
+		},
 	}
 
 	qb := db.Performer
