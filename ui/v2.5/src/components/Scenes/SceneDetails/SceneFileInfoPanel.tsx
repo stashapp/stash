@@ -32,7 +32,7 @@ interface IFileInfoPanelProps {
   loading?: boolean;
 }
 
-const FileInfoPanel: React.FC<IFileInfoPanelProps> = (
+const _FileInfoPanel: React.FC<IFileInfoPanelProps> = (
   props: IFileInfoPanelProps
 ) => {
   const intl = useIntl();
@@ -163,6 +163,24 @@ const FileInfoPanel: React.FC<IFileInfoPanelProps> = (
   );
 };
 
+const FileInfoPanel = PatchComponent(
+  "SceneFileInfoPanel.FileInfoPanel",
+  _FileInfoPanel
+);
+
+interface IFileHeaderProps {
+  scene: GQL.SceneDataFragment;
+  file: GQL.VideoFileDataFragment;
+}
+
+// The header of a file's card, shown when the scene has more than one file.
+const FileHeader: React.FC<IFileHeaderProps> = PatchComponent(
+  "SceneFileInfoPanel.FileHeader",
+  (props: IFileHeaderProps) => {
+    return <TruncatedText text={TextUtils.fileNameFromPath(props.file.path)} />;
+  }
+);
+
 interface ISceneFileInfoPanelProps {
   scene: GQL.SceneDataFragment;
 }
@@ -264,7 +282,7 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
         {props.scene.files.map((file, index) => (
           <Card key={file.id} className="scene-file-card">
             <Accordion.Toggle as={Card.Header} eventKey={file.id}>
-              <TruncatedText text={TextUtils.fileNameFromPath(file.path)} />
+              <FileHeader scene={props.scene} file={file} />
             </Accordion.Toggle>
             <Accordion.Collapse eventKey={file.id}>
               <Card.Body>
