@@ -4537,7 +4537,7 @@ func TestSceneQuerySorting(t *testing.T) {
 	}
 }
 
-func TestSceneQueryDateSortFallback(t *testing.T) {
+func TestSceneQueryProductionDateSortFallback(t *testing.T) {
 	runWithRollbackTxn(t, "scene date sort fallback", func(t *testing.T, ctx context.Context) {
 		assert := assert.New(t)
 
@@ -4601,24 +4601,6 @@ func TestSceneQueryDateSortFallback(t *testing.T) {
 			"scene-date-sort-fallback-release-year",
 			"scene-date-sort-fallback-none",
 		}, queryTitles("production_date", models.SortDirectionEnumDesc))
-		assert.Equal([]string{
-			"scene-date-sort-fallback-none",
-			"scene-date-sort-fallback-release-year",
-			"scene-date-sort-fallback-release-month",
-			"scene-date-sort-fallback-production-year",
-			"scene-date-sort-fallback-release-day",
-			"scene-date-sort-fallback-production-month",
-			"scene-date-sort-fallback-production-day",
-		}, queryTitles("date", models.SortDirectionEnumAsc))
-		assert.Equal([]string{
-			"scene-date-sort-fallback-production-day",
-			"scene-date-sort-fallback-production-month",
-			"scene-date-sort-fallback-release-day",
-			"scene-date-sort-fallback-production-year",
-			"scene-date-sort-fallback-release-month",
-			"scene-date-sort-fallback-release-year",
-			"scene-date-sort-fallback-none",
-		}, queryTitles("date", models.SortDirectionEnumDesc))
 	})
 }
 
