@@ -1277,6 +1277,16 @@ func (qb *SceneStore) setSceneSort(query *queryBuilder, findFilter *models.FindF
 
 	direction := findFilter.GetDirection()
 	switch sort {
+	case "date":
+		query.sortAndPagination += fmt.Sprintf(
+			" ORDER BY COALESCE(NULLIF(scenes.date, ''), NULLIF(scenes.production_date, '')) %s",
+			getSortDirection(direction),
+		)
+	case "production_date":
+		query.sortAndPagination += fmt.Sprintf(
+			" ORDER BY COALESCE(NULLIF(scenes.production_date, ''), NULLIF(scenes.date, '')) %s",
+			getSortDirection(direction),
+		)
 	case "movie_scene_number":
 		query.joinSort(groupsScenesTable, "", "scenes.id = groups_scenes.scene_id")
 		query.sortAndPagination += getSort("scene_index", direction, groupsScenesTable)
