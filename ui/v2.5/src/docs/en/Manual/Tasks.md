@@ -10,6 +10,8 @@ Stash currently identifies files by performing a quick file hash. This means tha
 
 Stash currently ignores duplicate files. If two files contain identical content, only the first one it comes across is used.
 
+Library directories marked as **May be offline** (see [Configuration](/help/Configuration.md)) are skipped while they are missing, empty or unreadable. Files in an offline directory are also never treated as having been moved elsewhere.
+
 ### Ignoring files with `.stashignore`
 
 You can create `.stashignore` files to exclude specific files or directories from being scanned. These files use gitignore-style pattern matching syntax.
@@ -114,6 +116,8 @@ These are generated when the gallery is first viewed, so generating them beforeh
 ## Verify files
 
 This task will walk through your configured media directories and mark files and folders in the database that can no longer be found in the filesystem. It can optionally remove these missing files and their associated metadata objects (e.g., scenes, images, and galleries) and generated files from the database.
+
+Files in library directories marked as **May be offline** are left untouched while the directory is missing, empty or unreadable: they are not marked as missing or removed, and existing missing marks are not cleared. The directory is checked again before each file or folder is marked as missing, so a directory that goes offline during the task is detected.
 
 Files marked as missing may be removed by the Purge missing task. Files and folders can have their missing status cleared by running the scan task, assuming the scan task finds the file or folder in the filesystem.
 

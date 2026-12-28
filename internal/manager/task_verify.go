@@ -39,6 +39,7 @@ func (j *verifyJob) Execute(ctx context.Context, progress *job.Progress) error {
 
 	options := j.options
 	options.PathFilter = newVerifyFilter(instance.Config)
+	options.OfflineRoots = file.NewOfflineRoots(&file.OsFS{}, instance.Config.GetStashPaths().OfflineCapablePaths())
 
 	j.verifier.Verify(ctx, options, progress)
 

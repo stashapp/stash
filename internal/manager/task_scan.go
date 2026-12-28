@@ -63,6 +63,7 @@ func (j *ScanJob) Execute(ctx context.Context, progress *job.Progress) error {
 
 	// HACK - these should really be set in the scanner initialization
 	j.scanner.FileHandlers = getScanHandlers(j.generateOptions, j.taskQueue)
+	j.scanner.OfflineRoots = file.NewOfflineRoots(&file.OsFS{}, cfg.GetStashPaths().OfflineCapablePaths())
 
 	logger.Infof("Starting scan of %d paths with %d parallel tasks", len(paths), nTasks)
 
@@ -129,6 +130,10 @@ func (j *ScanJob) queueFiles(ctx context.Context, paths []string, progress *job.
 	var err error
 	progress.ExecuteTask("Walking directory tree", func() {
 		for _, p := range paths {
+			if j.scanner.OfflineRoots.IsOffline(p) {
+				continue
+			}
+
 			err = file.SymWalk(fs, p, j.queueFileFunc(ctx, fs, nil, progress))
 			if err != nil {
 				return
@@ -218,6 +223,10 @@ func (j *ScanJob) queueFileFunc(ctx context.Context, f models.FS, zipFile *file.
 
 		if err = ctx.Err(); err != nil {
 			return err
+		}
+
+		if d.IsDir() && j.scanner.OfflineRoots.IsOffline(path) {
+			return fs.SkipDir
 		}
 
 		info, err := d.Info()

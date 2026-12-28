@@ -1,7 +1,7 @@
 import { faEllipsisV } from "@fortawesome/free-solid-svg-icons";
 import React, { useState } from "react";
 import { Button, Form, Row, Col, Dropdown } from "react-bootstrap";
-import { FormattedMessage } from "react-intl";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Icon } from "src/components/Shared/Icon";
 import * as GQL from "src/core/generated-graphql";
 import TextUtils from "src/utils/text";
@@ -11,8 +11,8 @@ import { SettingSection } from "./SettingSection";
 
 interface IStashProps {
   index: number;
-  stash: GQL.StashConfig;
-  onSave: (instance: GQL.StashConfig) => void;
+  stash: GQL.StashConfigInput;
+  onSave: (instance: GQL.StashConfigInput) => void;
   onEdit: () => void;
   onDelete: () => void;
 }
@@ -37,7 +37,7 @@ const Stash: React.FC<IStashProps> = ({
 
   return (
     <Row className={`stash-row align-items-center ${classAdd}`}>
-      <Form.Label column md={7}>
+      <Form.Label column md={5}>
         {stash.path}
       </Form.Label>
       <Col md={2} xs={4} className="col form-label">
@@ -67,6 +67,19 @@ const Stash: React.FC<IStashProps> = ({
           />
         </div>
       </Col>
+
+      <Col md={2} xs={4} className="col-form-label">
+        <div>
+          <h6 className="d-md-none">
+            <FormattedMessage id="config.general.library_may_be_offline_head" />
+          </h6>
+          <BooleanSetting
+            id={`stash-offline-capable-${index}`}
+            checked={stash.offlineCapable}
+            onChange={(v) => handleInput("offlineCapable", v)}
+          />
+        </div>
+      </Col>
       <Col className="justify-content-end" xs={4} md={1}>
         <Dropdown className="text-right">
           <Dropdown.Toggle
@@ -91,14 +104,15 @@ const Stash: React.FC<IStashProps> = ({
 };
 
 interface IStashConfigurationProps {
-  stashes: GQL.StashConfig[];
-  setStashes: (v: GQL.StashConfig[]) => void;
+  stashes: GQL.StashConfigInput[];
+  setStashes: (v: GQL.StashConfigInput[]) => void;
 }
 
 const StashConfiguration: React.FC<IStashConfigurationProps> = ({
   stashes,
   setStashes,
 }) => {
+  const intl = useIntl();
   const [isCreating, setIsCreating] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | undefined>();
 
@@ -114,7 +128,7 @@ const StashConfiguration: React.FC<IStashConfigurationProps> = ({
     setIsCreating(true);
   }
 
-  const handleSave = (index: number, stash: GQL.StashConfig) =>
+  const handleSave = (index: number, stash: GQL.StashConfigInput) =>
     setStashes(stashes.map((s, i) => (i === index ? stash : s)));
 
   return (
@@ -131,6 +145,7 @@ const StashConfiguration: React.FC<IStashConfigurationProps> = ({
                   path: TextUtils.stripQuotes(v),
                   excludeVideo: false,
                   excludeImage: false,
+                  offlineCapable: false,
                 },
               ]);
             setIsCreating(false);
@@ -164,7 +179,7 @@ const StashConfiguration: React.FC<IStashConfigurationProps> = ({
       <div className="content" id="stash-table">
         {stashes.length > 0 && (
           <Row className="d-none d-md-flex">
-            <h6 className="col-md-7">
+            <h6 className="col-md-5">
               <FormattedMessage id="path" />
             </h6>
             <h6 className="col-md-2 col-4">
@@ -172,6 +187,14 @@ const StashConfiguration: React.FC<IStashConfigurationProps> = ({
             </h6>
             <h6 className="col-md-2 col-4">
               <FormattedMessage id="images" />
+            </h6>
+            <h6
+              className="col-md-2 col-4"
+              title={intl.formatMessage({
+                id: "config.general.library_may_be_offline_desc",
+              })}
+            >
+              <FormattedMessage id="config.general.library_may_be_offline_head" />
             </h6>
           </Row>
         )}

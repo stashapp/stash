@@ -513,7 +513,7 @@ const SetPathsStep: React.FC<IWizardStep> = ({ goBack, next }) => {
 
   const [showStashAlert, setShowStashAlert] = useState(false);
 
-  const [stashes, setStashes] = useState<GQL.StashConfig[]>(
+  const [stashes, setStashes] = useState<GQL.StashConfigInput[]>(
     setupState.stashes ?? []
   );
   const [sfwContentMode, setSfwContentMode] = useState(
@@ -654,7 +654,9 @@ const SetPathsStep: React.FC<IWizardStep> = ({ goBack, next }) => {
   );
 };
 
-const StashExclusions: React.FC<{ stash: GQL.StashConfig }> = ({ stash }) => {
+const StashExclusions: React.FC<{ stash: GQL.StashConfigInput }> = ({
+  stash,
+}) => {
   if (!stash.excludeImage && !stash.excludeVideo) {
     return null;
   }

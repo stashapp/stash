@@ -426,6 +426,8 @@
       "image_ext_head": "Image extensions",
       "include_audio_desc": "Includes audio stream when generating previews.",
       "include_audio_head": "Include audio",
+      "library_may_be_offline_desc": "The directory may be offline, for example a network share that is not always mounted. While it is missing, empty or unreadable, Scan skips it and Verify files leaves its files untouched.",
+      "library_may_be_offline_head": "May be offline",
       "logging": "Logging",
       "max_marker_preview_duration_desc": "Maximum duration (seconds) for marker previews. 0 disables the limit.",
       "max_marker_preview_duration_head": "Max marker preview duration",
