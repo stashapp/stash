@@ -1286,6 +1286,7 @@
   "height": "Height",
   "height_cm": "Height (cm)",
   "help": "Help",
+  "help_hint": "New to Stash? The in-app manual is available from this button.",
   "history": "History",
   "ignore_auto_tag": "Ignore auto tag",
   "image": "Image",

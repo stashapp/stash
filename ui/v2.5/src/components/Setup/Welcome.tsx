@@ -42,6 +42,8 @@ const SuccessStep: React.FC<{
           input: {
             ...configuration?.ui,
             lastNoteSeen: releaseNotes[0].date,
+            // point new users to the help button
+            showHelpHint: true,
           },
         },
       });

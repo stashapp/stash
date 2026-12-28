@@ -99,6 +99,9 @@ export interface IUIConfig {
 
   lastNoteSeen?: number;
 
+  // if true, a hint pointing to the help button is shown. Set for new installs
+  showHelpHint?: boolean;
+
   vrTag?: string;
 
   pinnedFilters?: Record<string, string[]>;

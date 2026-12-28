@@ -11,7 +11,7 @@ import {
   MessageDescriptor,
   useIntl,
 } from "react-intl";
-import { Nav, Navbar, Button } from "react-bootstrap";
+import { Nav, Navbar, Button, Overlay, Popover } from "react-bootstrap";
 import { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { LinkContainer } from "react-router-bootstrap";
 import { Link, NavLink, useLocation, useHistory } from "react-router-dom";
@@ -20,6 +20,7 @@ import Mousetrap from "mousetrap";
 import SessionUtils from "src/utils/session";
 import { Icon } from "src/components/Shared/Icon";
 import { useConfigurationContext } from "src/hooks/Config";
+import { useConfigureUISetting } from "src/core/StashService";
 import { ManualStateContext } from "./Help/context";
 import { SettingsButton } from "./SettingsButton";
 import {
@@ -187,6 +188,16 @@ export const MainNavbar: React.FC = () => {
 
   const [expanded, setExpanded] = useState(false);
 
+  const [saveUISetting] = useConfigureUISetting();
+  const showHelpHint = configuration?.ui.showHelpHint ?? false;
+  const [helpButton, setHelpButton] = useState<HTMLButtonElement | null>(null);
+
+  const dismissHelpHint = useCallback(() => {
+    if (showHelpHint) {
+      saveUISetting({ variables: { key: "showHelpHint", value: false } });
+    }
+  }, [showHelpHint, saveUISetting]);
+
   // Show all menu items by default, unless config says otherwise
   const menuItems = useMemo(() => {
     let cfgMenuItems = configuration?.interface.menuItems;
@@ -293,7 +304,7 @@ export const MainNavbar: React.FC = () => {
 
   const handleDismiss = useCallback(() => setExpanded(false), []);
 
-  function renderUtilityButtons() {
+  function renderUtilityButtons(helpRef?: React.Ref<HTMLButtonElement>) {
     return (
       <>
         <Nav.Link
@@ -334,8 +345,15 @@ export const MainNavbar: React.FC = () => {
           <SettingsButton />
         </NavLink>
         <Button
-          className="nav-utility minimal"
-          onClick={() => openManual()}
+          ref={helpRef}
+          // keep the top bar button visible on small screens while hinting at it
+          className={
+            helpRef && showHelpHint ? "minimal" : "nav-utility minimal"
+          }
+          onClick={() => {
+            dismissHelpHint();
+            openManual();
+          }}
           title={intl.formatMessage({ id: "help" })}
         >
           <Icon icon={faQuestionCircle} />
@@ -402,12 +420,35 @@ export const MainNavbar: React.FC = () => {
           </div>
         )}
         <MainNavbarUtilityItems>
-          {renderUtilityButtons()}
+          {renderUtilityButtons(setHelpButton)}
         </MainNavbarUtilityItems>
         <Navbar.Toggle className="nav-menu-toggle ml-sm-2">
           <Icon icon={expanded ? faTimes : faBars} />
         </Navbar.Toggle>
       </Nav>
+
+      <Overlay
+        target={helpButton}
+        show={showHelpHint && !!helpButton}
+        placement="bottom"
+        popperConfig={{ strategy: "fixed" }}
+      >
+        <Popover id="help-hint">
+          <Popover.Title as="h3">
+            <FormattedMessage id="help" />
+          </Popover.Title>
+          <Popover.Content>
+            <p>
+              <FormattedMessage id="help_hint" />
+            </p>
+            <div className="d-flex justify-content-end">
+              <Button size="sm" onClick={dismissHelpHint}>
+                <FormattedMessage id="actions.close" />
+              </Button>
+            </div>
+          </Popover.Content>
+        </Popover>
+      </Overlay>
     </Navbar>
   );
 };
