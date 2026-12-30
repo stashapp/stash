@@ -2,7 +2,7 @@ import { Tabs, Tab, Form } from "react-bootstrap";
 import React, { useEffect, useMemo, useState } from "react";
 import { useHistory, Redirect, RouteComponentProps } from "react-router-dom";
 import { FormattedMessage, useIntl } from "react-intl";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import cx from "classnames";
 import Mousetrap from "mousetrap";
 

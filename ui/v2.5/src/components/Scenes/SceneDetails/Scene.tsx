@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { FormattedMessage, useIntl } from "react-intl";
 import { useHistory, RouteComponentProps } from "react-router-dom";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import * as GQL from "src/core/generated-graphql";
 import {
   mutateMetadataScan,
