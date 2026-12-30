@@ -2842,3 +2842,39 @@ func TestPerformerMerge(t *testing.T) {
 // TODO Destroy
 // TODO Find
 // TODO Query
+
+func TestPerformerReplaceStashIDs(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		qb := db.Performer
+
+		performer := &models.Performer{Name: "TestPerformerReplaceStashIDs"}
+		if err := qb.Create(ctx, &models.CreatePerformerInput{Performer: performer}); err != nil {
+			t.Fatalf("creating performer: %v", err)
+		}
+
+		set := func(ids ...models.StashID) []models.StashID {
+			if _, err := qb.UpdatePartial(ctx, performer.ID, models.PerformerPartial{
+				StashIDs: &models.UpdateStashIDs{StashIDs: ids, Mode: models.RelationshipUpdateModeSet},
+			}); err != nil {
+				t.Fatalf("updating stash ids: %v", err)
+			}
+			got, err := qb.GetStashIDs(ctx, performer.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+
+		a := models.StashID{Endpoint: "ep1", StashID: "a", UpdatedAt: epochTime}
+		b := models.StashID{Endpoint: "ep2", StashID: "b", UpdatedAt: epochTime}
+		assert.ElementsMatch(t, []models.StashID{a, b}, set(a, b))
+
+		// unchanged stash id keeps its row but takes the new updated_at; changed one is replaced
+		a.UpdatedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		c := models.StashID{Endpoint: "ep2", StashID: "c", UpdatedAt: epochTime}
+		assert.ElementsMatch(t, []models.StashID{a, c}, set(a, c))
+
+		assert.Empty(t, set())
+		return nil
+	})
+}

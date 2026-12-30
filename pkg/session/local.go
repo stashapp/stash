@@ -2,10 +2,10 @@ package session
 
 import (
 	"context"
-	"net"
 	"net/http"
 
 	"github.com/stashapp/stash/pkg/logger"
+	"github.com/stashapp/stash/pkg/utils"
 )
 
 // SetLocalRequest checks if the request is from localhost and sets the context value accordingly.
@@ -13,15 +13,9 @@ import (
 // not come from localhost or if there was an error parsing the remote address.
 func SetLocalRequest(r *http.Request) *http.Request {
 	// determine if request is from localhost
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip, err := utils.ParseRemoteIP(r.RemoteAddr)
 	if err != nil {
-		logger.Errorf("Error parsing remote address: %v", err)
-		return r
-	}
-
-	ip := net.ParseIP(host)
-	if ip == nil {
-		logger.Errorf("Error parsing IP address: %s", host)
+		logger.Errorf("Error determining if request is local: %v", err)
 		return r
 	}
 

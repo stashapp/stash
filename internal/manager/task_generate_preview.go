@@ -12,6 +12,7 @@ import (
 
 type GeneratePreviewTask struct {
 	Scene        models.Scene
+	VideoPreview bool
 	ImagePreview bool
 
 	Options generate.PreviewOptions
@@ -84,6 +85,10 @@ func (t *GeneratePreviewTask) required() bool {
 }
 
 func (t *GeneratePreviewTask) videoPreviewRequired() bool {
+	if !t.VideoPreview {
+		return false
+	}
+
 	if t.Scene.Path == "" {
 		return false
 	}
@@ -92,17 +97,20 @@ func (t *GeneratePreviewTask) videoPreviewRequired() bool {
 		return true
 	}
 
-	sceneChecksum := t.Scene.GetHash(t.fileNamingAlgorithm)
-	if sceneChecksum == "" {
+	if t.Scene.GetHash(t.fileNamingAlgorithm) == "" {
 		return false
 	}
 
+	return !t.videoPreviewOnDisk()
+}
+
+func (t *GeneratePreviewTask) videoPreviewOnDisk() bool {
 	if t.videoPreviewExists == nil {
-		videoExists, _ := fsutil.FileExists(instance.Paths.Scene.GetVideoPreviewPath(sceneChecksum))
+		videoExists, _ := fsutil.FileExists(instance.Paths.Scene.GetVideoPreviewPath(t.Scene.GetHash(t.fileNamingAlgorithm)))
 		t.videoPreviewExists = &videoExists
 	}
 
-	return !*t.videoPreviewExists
+	return *t.videoPreviewExists
 }
 
 func (t *GeneratePreviewTask) imagePreviewRequired() bool {
@@ -111,6 +119,11 @@ func (t *GeneratePreviewTask) imagePreviewRequired() bool {
 	}
 
 	if t.Scene.Path == "" {
+		return false
+	}
+
+	// the webp is cut from the video preview, so one must exist or be generated in this task
+	if !t.VideoPreview && (t.Scene.GetHash(t.fileNamingAlgorithm) == "" || !t.videoPreviewOnDisk()) {
 		return false
 	}
 

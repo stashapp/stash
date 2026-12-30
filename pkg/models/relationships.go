@@ -67,6 +67,10 @@ type URLLoader interface {
 	GetURLs(ctx context.Context, relatedID int) ([]string, error)
 }
 
+type LockedFieldLoader interface {
+	GetLockedFields(ctx context.Context, relatedID int) ([]SceneLockableField, error)
+}
+
 // RelatedIDs represents a list of related IDs.
 // TODO - this can be made generic
 type RelatedIDs struct {
@@ -513,46 +517,54 @@ func (r *RelatedFiles) loadPrimary(fn func() (File, error)) error {
 	return nil
 }
 
+// RelatedValues represents a list of related values.
+type RelatedValues[T any] struct {
+	list []T
+}
+
 // RelatedStrings represents a list of related strings.
-// TODO - this can be made generic
-type RelatedStrings struct {
-	list []string
+type RelatedStrings = RelatedValues[string]
+
+// NewRelatedValues returns a loaded RelatedValues object with the provided values.
+// Loaded will return true when called on the returned object if the provided slice is not nil.
+func NewRelatedValues[T any](values []T) RelatedValues[T] {
+	return RelatedValues[T]{
+		list: values,
+	}
 }
 
 // NewRelatedStrings returns a loaded RelatedStrings object with the provided values.
 // Loaded will return true when called on the returned object if the provided slice is not nil.
 func NewRelatedStrings(values []string) RelatedStrings {
-	return RelatedStrings{
-		list: values,
-	}
+	return NewRelatedValues(values)
 }
 
-// Loaded returns true if the related IDs have been loaded.
-func (r RelatedStrings) Loaded() bool {
+// Loaded returns true if the related values have been loaded.
+func (r RelatedValues[T]) Loaded() bool {
 	return r.list != nil
 }
 
-func (r RelatedStrings) mustLoaded() {
+func (r RelatedValues[T]) mustLoaded() {
 	if !r.Loaded() {
 		panic("list has not been loaded")
 	}
 }
 
 // List returns the related values. Panics if the relationship has not been loaded.
-func (r RelatedStrings) List() []string {
+func (r RelatedValues[T]) List() []T {
 	r.mustLoaded()
 
 	return r.list
 }
 
 // Add adds the provided values to the list. Panics if the relationship has not been loaded.
-func (r *RelatedStrings) Add(values ...string) {
+func (r *RelatedValues[T]) Add(values ...T) {
 	r.mustLoaded()
 
 	r.list = append(r.list, values...)
 }
 
-func (r *RelatedStrings) load(fn func() ([]string, error)) error {
+func (r *RelatedValues[T]) load(fn func() ([]T, error)) error {
 	if r.Loaded() {
 		return nil
 	}
@@ -563,7 +575,7 @@ func (r *RelatedStrings) load(fn func() ([]string, error)) error {
 	}
 
 	if values == nil {
-		values = []string{}
+		values = []T{}
 	}
 
 	r.list = values

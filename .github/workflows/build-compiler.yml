@@ -3,8 +3,12 @@ name: Compiler Build
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: write
+
 env:
-  COMPILER_IMAGE: ghcr.io/stashapp/compiler:14
+  COMPILER_IMAGE: ghcr.io/stashapp/stash-compiler:15
 
 jobs:
   build-compiler:
@@ -23,6 +27,7 @@ jobs:
         context: "{{defaultContext}}:docker/compiler"
         tags: |
           ${{ env.COMPILER_IMAGE }}
-          ghcr.io/stashapp/compiler:latest
+          ghcr.io/stashapp/stash-compiler:latest
+        labels: org.opencontainers.image.source=https://github.com/stashapp/stash
         cache-from: type=gha,scope=all,mode=max
         cache-to: type=gha,scope=all,mode=max

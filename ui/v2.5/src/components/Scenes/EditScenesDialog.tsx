@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Form } from "react-bootstrap";
+import { Alert, Form } from "react-bootstrap";
 import { useIntl } from "react-intl";
 import { useBulkSceneUpdate } from "src/core/StashService";
 import * as GQL from "src/core/generated-graphql";
@@ -21,6 +21,7 @@ import { IndeterminateCheckbox } from "../Shared/IndeterminateCheckbox";
 import { BulkUpdateFormGroup, BulkUpdateTextInput } from "../Shared/BulkUpdate";
 import { BulkUpdateDateInput } from "../Shared/DateInput";
 import { getDateError } from "src/utils/yup";
+import { sceneLockableFields } from "src/components/Scenes/lockableFields";
 
 interface IListOperationProps {
   selected: GQL.SlimSceneDataFragment[];
@@ -36,6 +37,20 @@ const sceneFields = [
   "date",
   "production_date",
 ];
+
+// lockable scene fields set by a single bulk input
+const lockableInputFields = [
+  GQL.SceneLockableField.Code,
+  GQL.SceneLockableField.Details,
+  GQL.SceneLockableField.Director,
+  GQL.SceneLockableField.Date,
+  GQL.SceneLockableField.ProductionDate,
+  GQL.SceneLockableField.Studio,
+];
+
+function idsChanged(ids: GQL.BulkUpdateIds) {
+  return ids.mode === GQL.BulkUpdateIdMode.Set || !!ids.ids?.length;
+}
 
 export const EditScenesDialog: React.FC<IListOperationProps> = (
   props: IListOperationProps
@@ -108,6 +123,52 @@ export const EditScenesDialog: React.FC<IListOperationProps> = (
     );
   }, [updateInput.production_date, intl]);
 
+  // changed fields that are locked on some selected scenes, which the
+  // backend skips for those scenes
+  const changedLockedFields = useMemo(() => {
+    const changed = lockableInputFields.filter((field) => {
+      // these input keys are shared by the bulk update input
+      const key = sceneLockableFields[field]
+        .inputKey as keyof GQL.BulkSceneUpdateInput;
+      return (
+        updateInput[key] !== undefined &&
+        updateInput[key] !== aggregateState.state[key]
+      );
+    });
+    if (idsChanged(performerIds))
+      changed.push(GQL.SceneLockableField.Performers);
+    if (idsChanged(tagIds)) changed.push(GQL.SceneLockableField.Tags);
+    if (idsChanged(groupIds)) changed.push(GQL.SceneLockableField.Groups);
+    return changed;
+  }, [updateInput, aggregateState, performerIds, tagIds, groupIds]);
+
+  // number of selected scenes where a changed field is locked
+  const lockedSceneCount = useMemo(
+    () =>
+      props.selected.filter((s) =>
+        s.locked_fields.some((f) => changedLockedFields.includes(f))
+      ).length,
+    [changedLockedFields, props.selected]
+  );
+
+  function skippedMessages() {
+    return changedLockedFields.flatMap((field) => {
+      const count = props.selected.filter((s) =>
+        s.locked_fields.includes(field)
+      ).length;
+      if (count === 0) return [];
+      return intl.formatMessage(
+        { id: "toast.scenes_skipped_locked" },
+        {
+          count,
+          field: intl.formatMessage({
+            id: sceneLockableFields[field].messageID,
+          }),
+        }
+      );
+    });
+  }
+
   function setUpdateField(input: Partial<GQL.BulkSceneUpdateInput>) {
     setUpdateInput((current) => ({ ...current, ...input }));
   }
@@ -134,12 +195,21 @@ export const EditScenesDialog: React.FC<IListOperationProps> = (
     setIsUpdating(true);
     try {
       await updateScenes({ variables: { input: getSceneInput() } });
-      Toast.success(
-        intl.formatMessage(
-          { id: "toast.updated_entity" },
-          { entity: intl.formatMessage({ id: "scenes" }).toLocaleLowerCase() }
-        )
+      const updated = intl.formatMessage(
+        { id: "toast.updated_entity" },
+        { entity: intl.formatMessage({ id: "scenes" }).toLocaleLowerCase() }
       );
+      const skipped = skippedMessages();
+      if (skipped.length > 0) {
+        // one toast is shown at a time, so the notice goes in the same toast
+        Toast.toast({
+          variant: "warning",
+          content: [updated, ...skipped].join(". "),
+          delay: 5000,
+        });
+      } else {
+        Toast.success(updated);
+      }
       props.onClose(true);
     } catch (e) {
       Toast.error(e);
@@ -172,6 +242,14 @@ export const EditScenesDialog: React.FC<IListOperationProps> = (
         }}
         isRunning={isUpdating}
       >
+        {lockedSceneCount > 0 && (
+          <Alert variant="warning">
+            {intl.formatMessage(
+              { id: "dialogs.bulk_edit_locked_fields_warning" },
+              { count: lockedSceneCount }
+            )}
+          </Alert>
+        )}
         <Form>
           <BulkUpdateFormGroup name="rating">
             <RatingSystem

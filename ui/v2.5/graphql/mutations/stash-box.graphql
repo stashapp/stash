@@ -4,6 +4,16 @@ mutation SubmitStashBoxFingerprints(
   submitStashBoxFingerprints(input: $input)
 }
 
+mutation QueueStashBoxFingerprints(
+  $input: StashBoxFingerprintSubmissionInput!
+) {
+  queueStashBoxFingerprints(input: $input)
+}
+
+mutation SubmitStashBoxPendingFingerprints($stash_box_endpoint: String!) {
+  submitStashBoxPendingFingerprints(stash_box_endpoint: $stash_box_endpoint)
+}
+
 mutation StashBoxBatchPerformerTag($input: StashBoxBatchTagInput!) {
   stashBoxBatchPerformerTag(input: $input)
 }

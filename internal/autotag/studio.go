@@ -78,12 +78,12 @@ func getStudioTagger(p *models.Studio, aliases []string, cache *match.Cache) []t
 	return ret
 }
 
-// StudioScenes searches for scenes whose path matches the provided studio name and tags the scene with the studio, if studio is not already set on the scene.
+// StudioScenes searches for scenes whose path matches the provided studio name and tags the scene with the studio, if studio is not already set or locked on the scene.
 func (tagger *Tagger) StudioScenes(ctx context.Context, p *models.Studio, paths []string, aliases []string, rw SceneFinderUpdater) error {
 	t := getStudioTagger(p, aliases, tagger.Cache)
 
 	for _, tt := range t {
-		if err := tt.tagScenes(ctx, paths, rw, func(o *models.Scene) (bool, error) {
+		if err := tt.tagScenes(ctx, paths, rw, models.SceneLockableFieldStudio, func(o *models.Scene) (bool, error) {
 			// don't set if already set
 			if o.StudioID != nil {
 				return false, nil
@@ -93,13 +93,15 @@ func (tagger *Tagger) StudioScenes(ctx context.Context, p *models.Studio, paths 
 			scenePartial := models.NewScenePartial()
 			scenePartial.StudioID = models.NewOptionalInt(p.ID)
 
+			tagged := false
 			if err := txn.WithTxn(ctx, tagger.TxnManager, func(ctx context.Context) error {
 				_, err := rw.UpdatePartial(ctx, o.ID, scenePartial)
+				tagged = err == nil
 				return err
 			}); err != nil {
 				return false, err
 			}
-			return true, nil
+			return tagged, nil
 		}); err != nil {
 			return err
 		}

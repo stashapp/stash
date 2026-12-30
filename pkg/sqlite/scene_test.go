@@ -2112,33 +2112,32 @@ func sceneQueryQ(ctx context.Context, t *testing.T, sqb models.SceneReader, q st
 	assert.Len(t, scenes, totalScenes)
 }
 
+func createSceneTestFile(ctx context.Context, t *testing.T, basename string, size int64, duration float64) models.FileID {
+	f := &models.VideoFile{
+		BaseFile: &models.BaseFile{
+			Path:           getFilePath(folderIdxWithSceneFiles, basename),
+			Basename:       basename,
+			ParentFolderID: folderIDs[folderIdxWithSceneFiles],
+			Size:           size,
+		},
+		Duration: duration,
+	}
+	if err := db.File.Create(ctx, f); err != nil {
+		t.Fatalf("creating file: %v", err)
+	}
+	return f.ID
+}
+
 // #5503 - total size/duration must include secondary files of equal size/duration
 func TestSceneQueryTotalSizeMultipleFiles(t *testing.T) {
 	withRollbackTxn(func(ctx context.Context) error {
 		sqb := db.Scene
-		fqb := db.File
 
 		const fileSize = int64(1234)
 		const fileDuration = float64(100)
 
-		makeFile := func(basename string) models.FileID {
-			f := &models.VideoFile{
-				BaseFile: &models.BaseFile{
-					Path:           getFilePath(folderIdxWithSceneFiles, basename),
-					Basename:       basename,
-					ParentFolderID: folderIDs[folderIdxWithSceneFiles],
-					Size:           fileSize,
-				},
-				Duration: fileDuration,
-			}
-			if err := fqb.Create(ctx, f); err != nil {
-				t.Fatalf("creating file: %v", err)
-			}
-			return f.ID
-		}
-
-		f1 := makeFile("multifile-scene-1.mp4")
-		f2 := makeFile("multifile-scene-2.mp4")
+		f1 := createSceneTestFile(ctx, t, "multifile-scene-1.mp4", fileSize, fileDuration)
+		f2 := createSceneTestFile(ctx, t, "multifile-scene-2.mp4", fileSize, fileDuration)
 
 		scene := &models.Scene{Title: "multifile scene"}
 		if err := sqb.Create(ctx, scene, []models.FileID{f1, f2}); err != nil {
@@ -2163,6 +2162,46 @@ func TestSceneQueryTotalSizeMultipleFiles(t *testing.T) {
 		assert.Equal(t, 1, result.Count)
 		assert.Equal(t, float64(fileSize*2), result.TotalSize)
 		assert.Equal(t, fileDuration*2, result.TotalDuration)
+
+		return nil
+	})
+}
+
+// #7262 - filesize sort must use the combined size of all files
+func TestSceneQuerySortFileSizeMultipleFiles(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		sqb := db.Scene
+
+		// each file is smaller than the single file, but combined they are larger
+		multiFileScene := &models.Scene{Title: "multifile sort scene"}
+		if err := sqb.Create(ctx, multiFileScene, []models.FileID{
+			createSceneTestFile(ctx, t, "sort-multifile-1.mp4", 1000000, 0),
+			createSceneTestFile(ctx, t, "sort-multifile-2.mp4", 1000000, 0),
+		}); err != nil {
+			t.Fatalf("creating scene: %v", err)
+		}
+
+		singleFileScene := &models.Scene{Title: "single file sort scene"}
+		if err := sqb.Create(ctx, singleFileScene, []models.FileID{
+			createSceneTestFile(ctx, t, "sort-singlefile.mp4", 1500000, 0),
+		}); err != nil {
+			t.Fatalf("creating scene: %v", err)
+		}
+
+		sort := "filesize"
+		direction := models.SortDirectionEnumDesc
+		perPage := 2
+		scenes := queryScene(ctx, t, sqb, nil, &models.FindFilterType{
+			Sort:      &sort,
+			Direction: &direction,
+			PerPage:   &perPage,
+		})
+
+		if !assert.Len(t, scenes, 2) {
+			return nil
+		}
+		assert.Equal(t, multiFileScene.ID, scenes[0].ID)
+		assert.Equal(t, singleFileScene.ID, scenes[1].ID)
 
 		return nil
 	})
@@ -2635,6 +2674,48 @@ func TestSceneQueryPathAndRating(t *testing.T) {
 		}
 		assert.Equal(t, scenePath, scenes[0].Path)
 		assert.Equal(t, sceneRating, *scenes[0].Rating)
+
+		return nil
+	})
+}
+
+// mirrors how the performer scene_count resolver scopes its count: the
+// performer criterion is combined with the surrounding list's filter
+func TestSceneQueryCountPerformerAndStudio(t *testing.T) {
+	performerCriterion := models.MultiCriterionInput{
+		Value:    []string{strconv.Itoa(performerIDs[performerIdxWithTwoSceneStudio])},
+		Modifier: models.CriterionModifierIncludes,
+	}
+
+	withTxn(func(ctx context.Context) error {
+		sqb := db.Scene
+
+		// the performer has one scene in each of two different studios
+		unscoped, err := sqb.QueryCount(ctx, &models.SceneFilterType{
+			Performers: &performerCriterion,
+		}, nil)
+		if err != nil {
+			t.Errorf("Error querying scene count: %s", err.Error())
+			return nil
+		}
+		assert.Equal(t, 2, unscoped)
+
+		scoped, err := sqb.QueryCount(ctx, &models.SceneFilterType{
+			OperatorFilter: models.OperatorFilter[models.SceneFilterType]{
+				And: &models.SceneFilterType{
+					Studios: &models.HierarchicalMultiCriterionInput{
+						Value:    []string{strconv.Itoa(studioIDs[studioIdx1WithTwoScenePerformer])},
+						Modifier: models.CriterionModifierIncludes,
+					},
+				},
+			},
+			Performers: &performerCriterion,
+		}, nil)
+		if err != nil {
+			t.Errorf("Error querying scene count: %s", err.Error())
+			return nil
+		}
+		assert.Equal(t, 1, scoped)
 
 		return nil
 	})
@@ -5693,5 +5774,124 @@ func TestSceneQueryPerformerAgeUsesProductionDate(t *testing.T) {
 		assert.NotEqual(-1, withIdx)
 		assert.NotEqual(-1, withoutIdx)
 		assert.Less(withIdx, withoutIdx)
+	})
+}
+
+func Test_sceneQueryBuilder_LockedFields(t *testing.T) {
+	qb := db.Scene
+
+	runWithRollbackTxn(t, "locked fields", func(t *testing.T, ctx context.Context) {
+		assert := assert.New(t)
+
+		s := models.Scene{
+			Title:        "locked",
+			LockedFields: models.NewRelatedValues([]models.SceneLockableField{"TITLE", "DATE"}),
+		}
+		if !assert.NoError(qb.Create(ctx, &s, nil)) {
+			return
+		}
+
+		got, err := qb.GetLockedFields(ctx, s.ID)
+		assert.NoError(err)
+		assert.ElementsMatch([]models.SceneLockableField{"TITLE", "DATE"}, got)
+
+		_, err = qb.UpdatePartial(ctx, s.ID, models.ScenePartial{
+			LockedFields: &models.UpdateValues[models.SceneLockableField]{Values: []models.SceneLockableField{"STUDIO"}, Mode: models.RelationshipUpdateModeSet},
+		})
+		assert.NoError(err)
+
+		got, err = qb.GetLockedFields(ctx, s.ID)
+		assert.NoError(err)
+		assert.Equal([]models.SceneLockableField{"STUDIO"}, got)
+
+		assert.NoError(qb.Destroy(ctx, s.ID))
+
+		got, err = qb.GetLockedFields(ctx, s.ID)
+		assert.NoError(err)
+		assert.Empty(got)
+	})
+}
+
+func TestSceneFingerprintSubmissionQueue(t *testing.T) {
+	withRollbackTxn(func(ctx context.Context) error {
+		qb := db.Scene
+		const ep1, ep2 = "fpq-endpoint-1", "fpq-endpoint-2"
+
+		scene := &models.Scene{Title: "TestSceneFingerprintSubmissionQueue"}
+		if err := qb.Create(ctx, scene, nil); err != nil {
+			t.Fatalf("creating scene: %v", err)
+		}
+
+		setStashIDs := func(ids ...models.StashID) {
+			scene.StashIDs = models.NewRelatedStashIDs(ids)
+			if err := qb.Update(ctx, scene); err != nil {
+				t.Fatalf("updating scene: %v", err)
+			}
+		}
+		countPending := func(endpoint string) int {
+			n, err := qb.CountPendingFingerprintSubmissions(ctx, endpoint)
+			if err != nil {
+				t.Fatalf("counting pending: %v", err)
+			}
+			return n
+		}
+
+		a := models.StashID{Endpoint: ep1, StashID: "a", UpdatedAt: epochTime}
+		b := models.StashID{Endpoint: ep2, StashID: "b", UpdatedAt: epochTime}
+		setStashIDs(a, b)
+
+		// queueing a scene without a stash ID for the endpoint does nothing
+		if err := qb.QueueFingerprintSubmissions(ctx, "fpq-unlinked", []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 0, countPending("fpq-unlinked"))
+
+		if err := qb.QueueFingerprintSubmissions(ctx, ep1, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := qb.QueueFingerprintSubmissions(ctx, ep2, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 1, countPending(ep2))
+
+		// re-saving unchanged stash IDs keeps the flag
+		a.UpdatedAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		setStashIDs(a, b)
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 1, countPending(ep2))
+
+		// changing the stash ID for an endpoint resets its flag only
+		setStashIDs(a, models.StashID{Endpoint: ep2, StashID: "c", UpdatedAt: epochTime})
+		assert.Equal(t, 1, countPending(ep1))
+		assert.Equal(t, 0, countPending(ep2))
+
+		ids, err := qb.FindPendingFingerprintSubmissions(ctx, ep1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, []int{scene.ID}, ids)
+
+		got, err := qb.GetStashIDs(ctx, scene.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assert.ElementsMatch(t, []models.StashID{a, {Endpoint: ep2, StashID: "c", UpdatedAt: epochTime}}, got)
+
+		if err := qb.ClearFingerprintSubmissions(ctx, ep1, map[int]string{scene.ID: "a"}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 0, countPending(ep1))
+
+		// a scene re-matched to another stash ID while its old one was submitted stays pending
+		if err := qb.QueueFingerprintSubmissions(ctx, ep2, []int{scene.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := qb.ClearFingerprintSubmissions(ctx, ep2, map[int]string{scene.ID: "b"}); err != nil {
+			t.Fatal(err)
+		}
+		assert.Equal(t, 1, countPending(ep2))
+
+		return nil
 	})
 }

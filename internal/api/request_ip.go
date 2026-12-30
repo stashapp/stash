@@ -10,6 +10,7 @@ import (
 
 	"github.com/stashapp/stash/internal/manager/config"
 	"github.com/stashapp/stash/pkg/logger"
+	"github.com/stashapp/stash/pkg/utils"
 )
 
 // RequestIPMiddleware is a middleware that adds the client's IP address to the request context.
@@ -90,20 +91,9 @@ func isTrustedProxy(requestIP net.IP, trustedNets []net.IPNet, trustedAddrs []ne
 }
 
 func getRequestIP(r *http.Request, trustedNets []net.IPNet, trustedAddrs []net.IP) (net.IP, error) {
-	requestIPString, _, err := net.SplitHostPort(r.RemoteAddr)
+	requestIP, err := utils.ParseRemoteIP(r.RemoteAddr)
 	if err != nil {
-		return nil, fmt.Errorf("error parsing remote host (%s): %v", r.RemoteAddr, err)
-	}
-
-	// presence of scope ID in IPv6 addresses prevents parsing. Remove if present
-	scopeIDIndex := strings.Index(requestIPString, "%")
-	if scopeIDIndex != -1 {
-		requestIPString = requestIPString[0:scopeIDIndex]
-	}
-
-	requestIP := net.ParseIP(requestIPString)
-	if requestIP == nil {
-		return nil, fmt.Errorf("unable to parse remote host (%s)", requestIPString)
+		return nil, err
 	}
 
 	// only handle X-FORWARDED-FOR if the request is coming from a trusted proxy
