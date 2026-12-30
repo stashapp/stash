@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Yamashou/gqlgenc/clientv2"
 	"github.com/stashapp/stash/pkg/logger"
@@ -95,6 +97,58 @@ func convertFingerprints(fps models.Fingerprints) []*graphql.FingerprintQueryInp
 	}
 
 	return ret
+}
+
+// Rate limit retry configuration for stash-box requests. These are variables
+// so that tests can shorten the delays.
+var (
+	rateLimitRetryAttempts = 5
+	rateLimitBaseDelay     = 2 * time.Second
+	rateLimitMaxDelay      = 30 * time.Second
+)
+
+// isRateLimitError returns true if err was caused by the stash-box rate limit.
+func isRateLimitError(err error) bool {
+	var errResp *clientv2.ErrorResponse
+	if !errors.As(err, &errResp) || errResp.NetworkError == nil {
+		return false
+	}
+
+	return errResp.NetworkError.Code == http.StatusTooManyRequests
+}
+
+// withRateLimitRetry executes fn, retrying with exponential backoff and jitter
+// while it fails due to the stash-box rate limit. The rate limit may be shared
+// with other clients, so requests can be rate limited even when the local
+// limiter allows them.
+func withRateLimitRetry(ctx context.Context, fn func() error) error {
+	var err error
+	for attempt := 0; attempt <= rateLimitRetryAttempts; attempt++ {
+		err = fn()
+		if err == nil || !isRateLimitError(err) {
+			return err
+		}
+
+		if attempt == rateLimitRetryAttempts {
+			break
+		}
+
+		delay := min(rateLimitBaseDelay<<attempt, rateLimitMaxDelay)
+		// add up to 25% jitter so concurrent clients don't retry in lockstep
+		if jitter := int64(delay / 4); jitter > 0 {
+			delay += time.Duration(rand.Int64N(jitter))
+		}
+
+		logger.Warnf("Stash-box rate limit exceeded, retrying in %v", delay)
+
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	return err
 }
 
 func (c Client) findScenesByFingerprints(ctx context.Context, scenes [][]*graphql.FingerprintQueryInput) ([][]*models.ScrapedScene, error) {
@@ -472,18 +526,22 @@ func (c Client) SubmitFingerprints(ctx context.Context, scenes []*models.Scene) 
 		end := min(start+MaxFingerprintBatch, len(fingerprints))
 		batch := fingerprints[start:end]
 
-		res, err := c.client.SubmitFingerprints(ctx, batch)
-		if isBatchSubmitUnsupported(err) {
-			logger.Debugf("stash-box %s does not support batch fingerprint submission, submitting individually", endpoint)
-			single, err := c.submitFingerprintsSingly(ctx, fingerprints[start:], localIDs[start:])
-			if err != nil {
-				return nil, err
+		var res *graphql.SubmitFingerprints
+		if err := withRateLimitRetry(ctx, func() error {
+			var e error
+			res, e = c.client.SubmitFingerprints(ctx, batch)
+			return e
+		}); err != nil {
+			if isBatchSubmitUnsupported(err) {
+				logger.Debugf("stash-box %s does not support batch fingerprint submission, submitting individually", endpoint)
+				single, err := c.submitFingerprintsSingly(ctx, fingerprints[start:], localIDs[start:])
+				if err != nil {
+					return nil, err
+				}
+				rejections = append(rejections, single...)
+				logRejections(rejections)
+				return rejections, nil
 			}
-			rejections = append(rejections, single...)
-			logRejections(rejections)
-			return rejections, nil
-		}
-		if err != nil {
 			return nil, err
 		}
 
@@ -520,13 +578,16 @@ func logRejections(rejections []FingerprintRejection) {
 func (c Client) SubmitFingerprintsIndividually(ctx context.Context, scenes []*models.Scene) (bool, error) {
 	for _, scene := range scenes {
 		for _, fp := range c.sceneFingerprints(scene) {
-			if _, err := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
-				SceneID: fp.SceneID,
-				Fingerprint: &graphql.FingerprintInput{
-					Hash:      fp.Hash,
-					Algorithm: fp.Algorithm,
-					Duration:  fp.Duration,
-				},
+			if err := withRateLimitRetry(ctx, func() error {
+				_, e := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
+					SceneID: fp.SceneID,
+					Fingerprint: &graphql.FingerprintInput{
+						Hash:      fp.Hash,
+						Algorithm: fp.Algorithm,
+						Duration:  fp.Duration,
+					},
+				})
+				return e
 			}); err != nil {
 				return false, err
 			}
@@ -555,13 +616,16 @@ func (c Client) submitFingerprintsSingly(ctx context.Context, fingerprints []*gr
 	var firstErr error
 
 	for i, fp := range fingerprints {
-		_, err := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
-			SceneID: fp.SceneID,
-			Fingerprint: &graphql.FingerprintInput{
-				Hash:      fp.Hash,
-				Algorithm: fp.Algorithm,
-				Duration:  fp.Duration,
-			},
+		err := withRateLimitRetry(ctx, func() error {
+			_, e := c.client.SubmitFingerprint(ctx, graphql.FingerprintSubmission{
+				SceneID: fp.SceneID,
+				Fingerprint: &graphql.FingerprintInput{
+					Hash:      fp.Hash,
+					Algorithm: fp.Algorithm,
+					Duration:  fp.Duration,
+				},
+			})
+			return e
 		})
 		if err == nil {
 			continue

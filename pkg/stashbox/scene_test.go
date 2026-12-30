@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stretchr/testify/assert"
@@ -94,6 +95,98 @@ func newTestClient(t *testing.T, handler func(req gqlRequest) string) *Client {
 	}))
 	t.Cleanup(srv.Close)
 	return NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+}
+
+func shortenRateLimitRetries(t *testing.T) {
+	t.Helper()
+	oldAttempts, oldBase, oldMax := rateLimitRetryAttempts, rateLimitBaseDelay, rateLimitMaxDelay
+	rateLimitRetryAttempts = 2
+	rateLimitBaseDelay = time.Millisecond
+	rateLimitMaxDelay = 2 * time.Millisecond
+	t.Cleanup(func() {
+		rateLimitRetryAttempts, rateLimitBaseDelay, rateLimitMaxDelay = oldAttempts, oldBase, oldMax
+	})
+}
+
+func TestSubmitFingerprintsRetriesOnRateLimit(t *testing.T) {
+	shortenRateLimitRetries(t)
+
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.Header().Set("Content-Type", "application/json")
+		if attempts <= 2 {
+			// ThePornDB returns a 429 with an empty body
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"submitFingerprints":[]}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+
+	rejections, err := c.SubmitFingerprints(context.Background(), testScenes(1, c.box.Endpoint))
+	assert.NoError(t, err)
+	assert.Equal(t, 3, attempts, "expected two retries")
+	assert.Empty(t, rejections)
+}
+
+func TestSubmitFingerprintsIndividuallyRetriesOnRateLimit(t *testing.T) {
+	shortenRateLimitRetries(t)
+
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.Header().Set("Content-Type", "application/json")
+		if attempts <= 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"submitFingerprint":true}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+
+	ok, err := c.SubmitFingerprintsIndividually(context.Background(), testScenes(1, c.box.Endpoint))
+	assert.NoError(t, err)
+	assert.True(t, ok)
+	// two retries for the first fingerprint, then the second succeeds immediately
+	assert.Equal(t, 4, attempts, "expected two retries")
+}
+
+func TestSubmitFingerprintsFallsBackAndRetriesOnRateLimit(t *testing.T) {
+	shortenRateLimitRetries(t)
+
+	attempts := 0
+	singles := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req gqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatal(err)
+		}
+		attempts++
+		w.Header().Set("Content-Type", "application/json")
+		if req.OperationName == "SubmitFingerprints" {
+			_, _ = w.Write([]byte(`{"errors":[{"message":"Cannot query field \"submitFingerprints\" on type \"Mutation\"."}]}`))
+			return
+		}
+		singles++
+		if singles <= 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"submitFingerprint":true}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+
+	rejections, err := c.SubmitFingerprints(context.Background(), testScenes(1, c.box.Endpoint))
+	assert.NoError(t, err)
+	assert.Empty(t, rejections)
+	assert.Equal(t, 5, attempts, "expected one batch attempt and four single attempts")
 }
 
 func TestSubmitFingerprintsBatchesAndMapsRejections(t *testing.T) {
