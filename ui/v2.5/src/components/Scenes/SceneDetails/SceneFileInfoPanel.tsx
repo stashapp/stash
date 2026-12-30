@@ -22,7 +22,7 @@ import { PatchComponent } from "../../../patch";
 import { FileSize } from "src/components/Shared/FileSize";
 
 interface IFileInfoPanelProps {
-  sceneID: string;
+  scene: GQL.SceneDataFragment;
   file: GQL.VideoFileDataFragment;
   primary?: boolean;
   ofMany?: boolean;
@@ -45,7 +45,7 @@ const _FileInfoPanel: React.FC<IFileInfoPanelProps> = (
 
   function onSplit() {
     history.push(
-      `/scenes/new?from_scene_id=${props.sceneID}&file_id=${props.file.id}`
+      `/scenes/new?from_scene_id=${props.scene.id}&file_id=${props.file.id}`
     );
   }
 
@@ -164,7 +164,7 @@ const _FileInfoPanel: React.FC<IFileInfoPanelProps> = (
 };
 
 const FileInfoPanel = PatchComponent(
-  "SceneFileInfoPanel.FileInfoPanel",
+  "SceneFileInfoPanel.FileDetails",
   _FileInfoPanel
 );
 
@@ -174,6 +174,7 @@ interface IFileHeaderProps {
 }
 
 // The header of a file's card, shown when the scene has more than one file.
+// scene is unused here, but lets plugins compare the file with the others.
 const FileHeader: React.FC<IFileHeaderProps> = PatchComponent(
   "SceneFileInfoPanel.FileHeader",
   (props: IFileHeaderProps) => {
@@ -250,7 +251,7 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
 
     if (props.scene.files.length === 1) {
       return (
-        <FileInfoPanel sceneID={props.scene.id} file={props.scene.files[0]} />
+        <FileInfoPanel scene={props.scene} file={props.scene.files[0]} />
       );
     }
 
@@ -287,7 +288,7 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
             <Accordion.Collapse eventKey={file.id}>
               <Card.Body>
                 <FileInfoPanel
-                  sceneID={props.scene.id}
+                  scene={props.scene}
                   file={file}
                   primary={index === 0}
                   ofMany
