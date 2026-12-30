@@ -4,8 +4,24 @@ import (
 	"context"
 
 	"github.com/stashapp/stash/internal/api/loaders"
+	"github.com/stashapp/stash/pkg/file/video"
 	"github.com/stashapp/stash/pkg/models"
 )
+
+func (r *videoFileResolver) AssociatedFiles(ctx context.Context, obj *VideoFile) (ret []string, err error) {
+	if err := r.withReadTxn(ctx, func(ctx context.Context) error {
+		ret, err = video.GetAssociatedFilePaths(ctx, r.repository.File, obj.VideoFile)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+
+	if ret == nil {
+		ret = []string{}
+	}
+
+	return ret, nil
+}
 
 func fingerprintResolver(fp models.Fingerprints, type_ string) (*string, error) {
 	fingerprint := fp.For(type_)
