@@ -1,5 +1,5 @@
 import React from "react";
-import { ModalSetting, NumberSetting } from "./Inputs";
+import { BooleanSetting, ModalSetting, NumberSetting, StringSetting } from "./Inputs";
 import { SettingSection } from "./SettingSection";
 import * as GQL from "src/core/generated-graphql";
 import { Button, Form } from "react-bootstrap";
@@ -118,6 +118,7 @@ export const SettingsSecurityPanel: React.FC = () => {
   if (loading) return <LoadingIndicator />;
 
   return (
+    <>
     <SettingSection headingID="config.general.auth.authentication">
       <ModalSetting<AuthenticationSettingsInput>
         id="authentication-settings"
@@ -182,5 +183,38 @@ export const SettingsSecurityPanel: React.FC = () => {
         onChange={(v) => saveGeneral({ maxSessionAge: v })}
       />
     </SettingSection>
+
+    <SettingSection headingID="config.general.auth.forward_auth.title">
+      <BooleanSetting
+        id="forwardAuthEnabled"
+        headingID="config.general.auth.forward_auth.enable"
+        subHeadingID="config.general.auth.forward_auth.enable_desc"
+        checked={general.forwardAuthEnabled ?? false}
+        onChange={(v) => saveGeneral({ forwardAuthEnabled: v })}
+      />
+
+      <StringSetting
+        headingID="config.general.auth.forward_auth.header"
+        subHeadingID="config.general.auth.forward_auth.header_desc"
+        value={general.forwardAuthHeader ?? undefined}
+        onChange={(v) => saveGeneral({ forwardAuthHeader: v })}
+      />
+
+      <BooleanSetting
+        id="forwardAuthProxyIPRequired"
+        headingID="config.general.auth.forward_auth.proxy_ip_required"
+        subHeadingID="config.general.auth.forward_auth.proxy_ip_required_desc"
+        checked={general.forwardAuthProxyIPRequired ?? false}
+        onChange={(v) => saveGeneral({ forwardAuthProxyIPRequired: v })}
+      />
+
+      <StringSetting
+        headingID="config.general.auth.forward_auth.proxy_ip"
+        subHeadingID="config.general.auth.forward_auth.proxy_ip_desc"
+        value={general.forwardAuthProxyIP ?? undefined}
+        onChange={(v) => saveGeneral({ forwardAuthProxyIP: v })}
+      />
+    </SettingSection>
+    </>
   );
 };
