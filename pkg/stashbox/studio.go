@@ -39,13 +39,16 @@ func studioFragmentToScrapedStudio(s graphql.StudioFragment) *models.ScrapedStud
 		images = append(images, image.URL)
 	}
 
-	aliases := strings.Join(s.Aliases, ", ")
-
 	st := &models.ScrapedStudio{
 		Name:         s.Name,
-		Aliases:      &aliases,
 		Images:       images,
 		RemoteSiteID: &s.ID,
+	}
+
+	// leave unset if there are none, so that existing aliases are not cleared
+	if len(s.Aliases) > 0 {
+		aliases := strings.Join(s.Aliases, ", ")
+		st.Aliases = &aliases
 	}
 
 	for _, u := range s.Urls {
