@@ -278,9 +278,13 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
     const trackActivity = uiConfig?.trackActivity ?? true;
     const vrTag = uiConfig?.vrTag ?? undefined;
 
+    // Chromecast is off by default because it loads a script from Google, which
+    // should not happen for every user. The explicit false is needed because
+    // useScript treats undefined as true.
+    // See https://github.com/stashapp/stash/pull/2872#issuecomment-1322876079
     useScript(
       "https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1",
-      uiConfig?.enableChromecast
+      uiConfig?.enableChromecast ?? false
     );
 
     const file = useMemo(
@@ -388,7 +392,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
         },
         plugins: {
           airPlay: {
-            addButtonToControlBar: uiConfig?.enableChromecast ?? false,
+            addButtonToControlBar: uiConfig?.enableAirplay ?? false,
           },
           chromecast: {},
           vttThumbnails: {
@@ -455,7 +459,7 @@ export const ScenePlayer: React.FC<IScenePlayerProps> = PatchComponent(
       // XXbiome-ignore lint/correctness/useExhaustiveDependencies: intentional
     }, [
       uiConfig?.showAbLoopControls,
-      uiConfig?.enableChromecast,
+      uiConfig?.enableAirplay,
       interfaceConfig?.autostartVideo,
     ]);
 

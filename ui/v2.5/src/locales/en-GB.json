@@ -880,6 +880,7 @@
             "heading": "Continue playlist by default"
           },
           "disable_mobile_media_auto_rotate": "Disable auto-rotate of fullscreen media on mobile",
+          "enable_airplay": "Enable AirPlay",
           "enable_chromecast": "Enable Chromecast",
           "show_ab_loop_controls": "Show AB loop controls",
           "show_scrubber": "Show scrubber",

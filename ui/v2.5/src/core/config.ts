@@ -72,6 +72,8 @@ export interface IUIConfig {
 
   // if true the chromecast option will enabled
   enableChromecast?: boolean;
+  // if true the AirPlay button will be shown in the scene player on supported browsers
+  enableAirplay?: boolean;
 
   // if true the slideshow autostarts when opening a gallery's lightbox from the galleries page
   autostartGallerySlideshow?: boolean;

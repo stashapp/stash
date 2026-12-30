@@ -380,6 +380,12 @@ export const SettingsInterfacePanel: React.FC = PatchComponent(
 
         <SettingSection headingID="config.ui.scene_player.heading">
           <BooleanSetting
+            id="enable-airplay"
+            headingID="config.ui.scene_player.options.enable_airplay"
+            checked={ui.enableAirplay ?? undefined}
+            onChange={(v) => saveUI({ enableAirplay: v })}
+          />
+          <BooleanSetting
             id="enable-chromecast"
             headingID="config.ui.scene_player.options.enable_chromecast"
             checked={ui.enableChromecast ?? undefined}
