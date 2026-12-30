@@ -22,7 +22,7 @@ import { PatchComponent } from "../../../patch";
 import { FileSize } from "src/components/Shared/FileSize";
 
 interface IFileInfoPanelProps {
-  sceneID: string;
+  scene: GQL.SceneDataFragment;
   file: GQL.VideoFileDataFragment;
   primary?: boolean;
   ofMany?: boolean;
@@ -32,7 +32,7 @@ interface IFileInfoPanelProps {
   loading?: boolean;
 }
 
-const FileInfoPanel: React.FC<IFileInfoPanelProps> = (
+const _FileInfoPanel: React.FC<IFileInfoPanelProps> = (
   props: IFileInfoPanelProps
 ) => {
   const intl = useIntl();
@@ -45,7 +45,7 @@ const FileInfoPanel: React.FC<IFileInfoPanelProps> = (
 
   function onSplit() {
     history.push(
-      `/scenes/new?from_scene_id=${props.sceneID}&file_id=${props.file.id}`
+      `/scenes/new?from_scene_id=${props.scene.id}&file_id=${props.file.id}`
     );
   }
 
@@ -163,6 +163,25 @@ const FileInfoPanel: React.FC<IFileInfoPanelProps> = (
   );
 };
 
+const FileInfoPanel = PatchComponent(
+  "SceneFileInfoPanel.FileDetails",
+  _FileInfoPanel
+);
+
+interface IFileHeaderProps {
+  scene: GQL.SceneDataFragment;
+  file: GQL.VideoFileDataFragment;
+}
+
+// The header of a file's card, shown when the scene has more than one file.
+// scene is unused here, but lets plugins compare the file with the others.
+const FileHeader: React.FC<IFileHeaderProps> = PatchComponent(
+  "SceneFileInfoPanel.FileHeader",
+  (props: IFileHeaderProps) => {
+    return <TruncatedText text={TextUtils.fileNameFromPath(props.file.path)} />;
+  }
+);
+
 interface ISceneFileInfoPanelProps {
   scene: GQL.SceneDataFragment;
 }
@@ -231,9 +250,7 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
     }
 
     if (props.scene.files.length === 1) {
-      return (
-        <FileInfoPanel sceneID={props.scene.id} file={props.scene.files[0]} />
-      );
+      return <FileInfoPanel scene={props.scene} file={props.scene.files[0]} />;
     }
 
     async function onSetPrimaryFile(fileID: string) {
@@ -264,12 +281,12 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
         {props.scene.files.map((file, index) => (
           <Card key={file.id} className="scene-file-card">
             <Accordion.Toggle as={Card.Header} eventKey={file.id}>
-              <TruncatedText text={TextUtils.fileNameFromPath(file.path)} />
+              <FileHeader scene={props.scene} file={file} />
             </Accordion.Toggle>
             <Accordion.Collapse eventKey={file.id}>
               <Card.Body>
                 <FileInfoPanel
-                  sceneID={props.scene.id}
+                  scene={props.scene}
                   file={file}
                   primary={index === 0}
                   ofMany

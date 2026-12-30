@@ -750,6 +750,8 @@ declare namespace PluginApi {
     RecommendationRow: React.FC<any>;
     SceneCreate: React.FC<any>;
     SceneFileInfoPanel: React.FC<any>;
+    "SceneFileInfoPanel.FileDetails": React.FC<any>;
+    "SceneFileInfoPanel.FileHeader": React.FC<any>;
     SceneIDSelect: React.FC<any>;
     ScenePage: React.FC<any>;
     "ScenePage.TabContent": React.FC<any>;

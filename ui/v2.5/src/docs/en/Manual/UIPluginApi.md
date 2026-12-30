@@ -326,6 +326,8 @@ Returns `void`.
 - `SceneCardsGrid`
 - `SceneCreate`
 - `SceneFileInfoPanel`
+- `SceneFileInfoPanel.FileDetails`
+- `SceneFileInfoPanel.FileHeader`
 - `SceneIDSelect`
 - `SceneMarkerCard`
 - `SceneMarkerCard.Details`
