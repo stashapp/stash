@@ -158,6 +158,12 @@ func (s *Scanner) detectFolderMove(ctx context.Context, file ScannedFile) (*mode
 					continue
 				}
 
+				// a folder under an offline root is unreachable, not moved
+				if s.OfflineRoots.Recheck(pf.Path) {
+					detector.reject(parentFolderID)
+					continue
+				}
+
 				// parent folder must be missing
 				_, err = file.FS.Lstat(pf.Path)
 				if err == nil && fsutil.NormalizePath(pf.Path) != file.Path {

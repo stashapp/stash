@@ -642,12 +642,16 @@ input StashConfigInput {
   path: String!
   excludeVideo: Boolean!
   excludeImage: Boolean!
+  "If true, the path may be offline. While it is missing or empty, its files are not scanned or marked missing."
+  offlineCapable: Boolean! = false
 }
 
 type StashConfig {
   path: String!
   excludeVideo: Boolean!
   excludeImage: Boolean!
+  "If true, the path may be offline. While it is missing or empty, its files are not scanned or marked missing."
+  offlineCapable: Boolean!
 }
 
 input GenerateAPIKeyInput {

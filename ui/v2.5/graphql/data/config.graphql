@@ -3,6 +3,7 @@ fragment ConfigGeneralData on ConfigGeneralResult {
     path
     excludeVideo
     excludeImage
+    offlineCapable
   }
   databasePath
   backupDirectoryPath

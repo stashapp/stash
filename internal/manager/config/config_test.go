@@ -41,6 +41,28 @@ func TestConfig_StashBoxesRoundTrip(t *testing.T) {
 	assert.Equal(t, 120, boxes[0].MaxRequestsPerMinute)
 }
 
+func TestConfig_StashPathsOfflineCapableRoundTrip(t *testing.T) {
+	input := []*StashConfigInput{
+		{Path: "/media/local"},
+		{Path: "/media/nas", OfflineCapable: true},
+	}
+
+	i := InitializeEmpty()
+	i.SetConfigFile(filepath.Join(t.TempDir(), "config.yml"))
+	i.SetInterface(Stash, input)
+
+	assert.Equal(t, []string{"/media/nas"}, i.GetStashPaths().OfflineCapablePaths())
+
+	require.NoError(t, i.Write())
+	reloaded := InitializeEmpty()
+	require.NoError(t, reloaded.load(i.filePath))
+
+	stashes := reloaded.GetStashPaths()
+	require.Len(t, stashes, 2)
+	assert.False(t, stashes[0].OfflineCapable)
+	assert.True(t, stashes[1].OfflineCapable)
+}
+
 func TestConfig_SetPassword(t *testing.T) {
 	i := InitializeEmpty()
 

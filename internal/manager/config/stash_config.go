@@ -8,15 +8,19 @@ import (
 
 // Stash configuration details
 type StashConfigInput struct {
-	Path         string `json:"path"`
-	ExcludeVideo bool   `json:"excludeVideo"`
-	ExcludeImage bool   `json:"excludeImage"`
+	Path           string `json:"path"`
+	ExcludeVideo   bool   `json:"excludeVideo"`
+	ExcludeImage   bool   `json:"excludeImage"`
+	OfflineCapable bool   `json:"offlineCapable"`
 }
 
 type StashConfig struct {
 	Path         string `json:"path"`
 	ExcludeVideo bool   `json:"excludeVideo"`
 	ExcludeImage bool   `json:"excludeImage"`
+	// OfflineCapable indicates that the path may be offline, for example an unmounted network share.
+	// While it is offline, files under it are not scanned and not marked missing.
+	OfflineCapable bool `json:"offlineCapable"`
 }
 
 type StashConfigs []*StashConfig
@@ -73,4 +77,15 @@ func (s StashConfigs) Paths() []string {
 		paths[i] = filepath.Clean(c.Path)
 	}
 	return paths
+}
+
+// OfflineCapablePaths returns the cleaned paths of the stash configurations that may be offline.
+func (s StashConfigs) OfflineCapablePaths() []string {
+	var ret []string
+	for _, c := range s {
+		if c != nil && c.OfflineCapable {
+			ret = append(ret, filepath.Clean(c.Path))
+		}
+	}
+	return ret
 }

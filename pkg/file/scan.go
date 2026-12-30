@@ -69,6 +69,10 @@ type Scanner struct {
 	// Rescan indicates whether files should be rescanned even if they haven't changed.
 	Rescan bool
 
+	// OfflineRoots are library roots that may be offline.
+	// Files and folders under an offline root are never treated as the source of a move.
+	OfflineRoots *OfflineRoots
+
 	folderPathToID sync.Map
 }
 
@@ -610,6 +614,11 @@ func (s *Scanner) handleRename(ctx context.Context, f models.File, fp []models.F
 		// if file is from a zip file, then only rename if both files are from the same zip file
 		otherZipID := other.Base().ZipFileID
 		if otherZipID != nil && (fZipID == nil || *otherZipID != *fZipID) {
+			continue
+		}
+
+		// a file under an offline root is unreachable, not moved
+		if s.OfflineRoots.Recheck(other.Base().Path) {
 			continue
 		}
 

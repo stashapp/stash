@@ -10,6 +10,8 @@ You can configure these directories to apply specifically to:
 - **Images**
 - **Both**
 
+A directory can also be marked as **May be offline**, for storage that is not always available, such as a network share that is mounted on demand. While such a directory is offline, the Scan task skips it and the Verify files task leaves its files untouched, so they are not marked as missing. The directory counts as offline if it does not exist, is not a directory, cannot be read, or is empty. An empty directory counts as offline because an unmounted mount point is usually an empty directory, so do not use this option on a directory that is legitimately empty. When the directory is online again, both tasks treat it as normal.
+
 > **⚠️ Note:** Don't forget to click `Save` after updating these directories!
 
 ## Excluded patterns

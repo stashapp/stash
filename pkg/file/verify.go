@@ -58,6 +58,10 @@ type VerifyOptions struct {
 	// PathFilter are used to determine if a file should be included.
 	// Excluded files are marked for cleaning.
 	PathFilter PathFilter
+
+	// OfflineRoots are library roots that may be offline.
+	// Files and folders under an offline root are neither marked missing nor purged.
+	OfflineRoots *OfflineRoots
 }
 
 // Verify starts the verify process.
@@ -266,9 +270,14 @@ func (j *verifyJob) assessFiles(ctx context.Context) error {
 				continue
 			}
 
+			if j.options.OfflineRoots.IsOffline(path) {
+				progress.Increment()
+				continue
+			}
+
 			var err error
 			progress.ExecuteTask(fmt.Sprintf("Verifying file %s", path), func() {
-				if j.shouldClean(ctx, f) {
+				if j.shouldClean(ctx, f) && !j.options.OfflineRoots.Recheck(path) {
 					err = j.handleMissingFile(ctx, f)
 				} else {
 					// increment progress, no further processing
@@ -372,9 +381,14 @@ func (j *verifyJob) assessFolders(ctx context.Context) error {
 				continue
 			}
 
+			if j.options.OfflineRoots.IsOffline(path) {
+				progress.Increment()
+				continue
+			}
+
 			var err error
 			progress.ExecuteTask(fmt.Sprintf("Verifying folder %s", path), func() {
-				if j.shouldCleanFolder(ctx, f) {
+				if j.shouldCleanFolder(ctx, f) && !j.options.OfflineRoots.Recheck(path) {
 					err = j.handleMissingFolder(ctx, f)
 				} else {
 					// increment progress, no further processing
