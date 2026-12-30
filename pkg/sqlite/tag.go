@@ -634,13 +634,15 @@ func (qb *TagStore) FindByStashIDStatus(ctx context.Context, hasStashID bool, st
 	table := qb.table()
 	sq := dialect.From(table).LeftJoin(
 		tagsStashIDsJoinTable,
-		goqu.On(table.Col(idColumn).Eq(tagsStashIDsJoinTable.Col(tagIDColumn))),
+		goqu.On(
+			table.Col(idColumn).Eq(tagsStashIDsJoinTable.Col(tagIDColumn)),
+			tagsStashIDsJoinTable.Col("endpoint").Eq(stashboxEndpoint),
+		),
 	).Select(table.Col(idColumn))
 
 	if hasStashID {
 		sq = sq.Where(
 			tagsStashIDsJoinTable.Col("stash_id").IsNotNull(),
-			tagsStashIDsJoinTable.Col("endpoint").Eq(stashboxEndpoint),
 		)
 	} else {
 		sq = sq.Where(
