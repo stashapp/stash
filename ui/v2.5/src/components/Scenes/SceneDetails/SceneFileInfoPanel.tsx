@@ -250,9 +250,7 @@ const _SceneFileInfoPanel: React.FC<ISceneFileInfoPanelProps> = (
     }
 
     if (props.scene.files.length === 1) {
-      return (
-        <FileInfoPanel scene={props.scene} file={props.scene.files[0]} />
-      );
+      return <FileInfoPanel scene={props.scene} file={props.scene.files[0]} />;
     }
 
     async function onSetPrimaryFile(fileID: string) {
