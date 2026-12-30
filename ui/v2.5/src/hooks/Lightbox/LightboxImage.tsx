@@ -17,13 +17,7 @@ const SCROLL_INFINITE_THRESHOLD = 10;
 const SCROLL_PAN_STEP = 75;
 const SCROLL_PAN_FACTOR = 2;
 
-const MAX_ZOOM = 10;
-// Zooming far into a very large image can exhaust the memory of a phone or
-// tablet and crash the tab.
-const LARGE_IMAGE_PIXELS = 30_000_000;
-const LARGE_IMAGE_MAX_ZOOM_PHONE = 5;
-const LARGE_IMAGE_MAX_ZOOM_TABLET = 10;
-const PHONE_MAX_WIDTH = 600;
+const MAX_ZOOM = 10; // or native size, if that is larger
 
 const MOUSE_CLICK_MS = 200;
 const MOUSE_SLOP = 3; // px a press may move and still be a click
@@ -99,19 +93,6 @@ type Gesture =
       zoom: number;
       offset: IPoint;
     };
-
-function getMaxZoom(pixels: number, fitScale: number) {
-  if (
-    pixels > LARGE_IMAGE_PIXELS &&
-    window.matchMedia("(pointer: coarse)").matches
-  ) {
-    return Math.min(window.screen.width, window.screen.height) < PHONE_MAX_WIDTH
-      ? LARGE_IMAGE_MAX_ZOOM_PHONE
-      : LARGE_IMAGE_MAX_ZOOM_TABLET;
-  }
-  // always allow zooming to native size
-  return Math.max(MAX_ZOOM, 1 / fitScale);
-}
 
 function distance(a: IPoint, b: IPoint) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -256,7 +237,7 @@ export const LightboxImage: React.FC<IProps> = ({
         scaleUp
       )
     : 1;
-  const maxZoom = getMaxZoom(imageWidth * imageHeight, fitScale);
+  const maxZoom = Math.max(MAX_ZOOM, 1 / fitScale);
   const zoom = Math.min(requestedZoom, maxZoom);
   const scale = fitScale * zoom;
 
