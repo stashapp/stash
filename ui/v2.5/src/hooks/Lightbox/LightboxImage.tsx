@@ -179,9 +179,10 @@ export const LightboxImage: React.FC<IProps> = ({
 }) => {
   const container = useRef<HTMLDivElement>(null);
   const box = useDimensions(container);
-  const [imageWidth, setImageWidth] = useState(width);
-  const [imageHeight, setImageHeight] = useState(height);
-  const dimensionsProvided = width > 0 && height > 0;
+  // The stored size, until the image has loaded and its real size is known. They
+  // differ if, for example, the EXIF rotation was not applied when scanning.
+  const [{ width: imageWidth, height: imageHeight }, setImageSize] =
+    useState<IDimension>({ width, height });
 
   // The image is centred in the box; this is how far it is moved from there.
   const [requestedOffset, setOffset] = useState<IPoint>({ x: 0, y: 0 });
@@ -204,26 +205,17 @@ export const LightboxImage: React.FC<IProps> = ({
     }
   }, [current]);
 
-  useEffect(() => {
-    if (dimensionsProvided) {
-      return;
-    }
-    let mounted = true;
-    const img = new Image();
-    function onLoad() {
-      if (mounted) {
-        setImageWidth(img.width);
-        setImageHeight(img.height);
-      }
-    }
-
-    img.onload = onLoad;
-    img.src = src;
-
-    return () => {
-      mounted = false;
-    };
-  }, [src, dimensionsProvided]);
+  function onMediaLoad(ev: React.SyntheticEvent) {
+    const media = ev.currentTarget;
+    const size =
+      media instanceof HTMLVideoElement
+        ? { width: media.videoWidth, height: media.videoHeight }
+        : media instanceof HTMLImageElement
+          ? { width: media.naturalWidth, height: media.naturalHeight }
+          : undefined;
+    // some images, such as SVGs, may not have a size of their own
+    if (size?.width && size.height) setImageSize(size);
+  }
 
   const ready = !!(imageWidth && imageHeight && box.width && box.height);
   // zoom is relative to this scale
@@ -268,7 +260,7 @@ export const LightboxImage: React.FC<IProps> = ({
   );
 
   // Place the image initially, and again whenever this key changes.
-  const placementKey = `${displayMode}|${scaleUp}|${alignBottom}|${resetPosition}`;
+  const placementKey = `${displayMode}|${scaleUp}|${alignBottom}|${resetPosition}|${imageWidth}x${imageHeight}`;
   const placement = useRef<{
     key: string;
     box: IDimension;
@@ -669,6 +661,8 @@ export const LightboxImage: React.FC<IProps> = ({
             draggable={false}
             style={{ touchAction: "none" }}
             onWheel={current ? (e) => onImageScroll(e) : undefined}
+            onLoad={onMediaLoad}
+            onLoadedMetadata={onMediaLoad}
           />
         </div>
       ) : undefined}
