@@ -94,6 +94,7 @@ The script is sent input and expects output based on the scraping type, as detai
 | `imageByURL` | `{"url": "<url>"}` | JSON-encoded image fragment |
 
 For `performerByName`, only `name` is required in the returned performer fragments. One entire object is sent back to `performerByFragment` to scrape a specific performer, so the other fields may be included to assist in scraping a performer. For example, the `url` field may be filled in for the specific performer page, then `performerByFragment` can extract by using its value.
+The `images`, `gender` & `tags` fields can also be used to be shown in the result list.
   
 Python example of a performer scraper:
   
@@ -984,6 +985,7 @@ FakeTits
 Gender
 HairColor
 Height
+Images
 Measurements
 Name
 PenisLength
