@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Yamashou/gqlgenc/clientv2"
 	"github.com/stashapp/stash/pkg/logger"
@@ -97,6 +99,58 @@ func convertFingerprints(fps models.Fingerprints) []*graphql.FingerprintQueryInp
 	return ret
 }
 
+// Rate limit retry configuration for stash-box requests. These are variables
+// so that tests can shorten the delays.
+var (
+	rateLimitRetryAttempts = 5
+	rateLimitBaseDelay     = 2 * time.Second
+	rateLimitMaxDelay      = 30 * time.Second
+)
+
+// isRateLimitError returns true if err was caused by the stash-box rate limit.
+func isRateLimitError(err error) bool {
+	var errResp *clientv2.ErrorResponse
+	if !errors.As(err, &errResp) || errResp.NetworkError == nil {
+		return false
+	}
+
+	return errResp.NetworkError.Code == http.StatusTooManyRequests
+}
+
+// withRateLimitRetry executes fn, retrying with exponential backoff and jitter
+// while it fails due to the stash-box rate limit. The rate limit may be shared
+// with other clients, so requests can be rate limited even when the local
+// limiter allows them.
+func withRateLimitRetry(ctx context.Context, fn func() error) error {
+	var err error
+	for attempt := 0; attempt <= rateLimitRetryAttempts; attempt++ {
+		err = fn()
+		if err == nil || !isRateLimitError(err) {
+			return err
+		}
+
+		if attempt == rateLimitRetryAttempts {
+			break
+		}
+
+		delay := min(rateLimitBaseDelay<<attempt, rateLimitMaxDelay)
+		// add up to 25% jitter so concurrent clients don't retry in lockstep
+		if jitter := int64(delay / 4); jitter > 0 {
+			delay += time.Duration(rand.Int64N(jitter))
+		}
+
+		logger.Warnf("Stash-box rate limit exceeded, retrying in %v", delay)
+
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	return err
+}
+
 func (c Client) findScenesByFingerprints(ctx context.Context, scenes [][]*graphql.FingerprintQueryInput) ([][]*models.ScrapedScene, error) {
 	var results [][]*models.ScrapedScene
 
@@ -115,13 +169,17 @@ func (c Client) findScenesByFingerprints(ctx context.Context, scenes [][]*graphq
 		if end > len(validScenes) {
 			end = len(validScenes)
 		}
-		scenes, err := c.client.FindScenesBySceneFingerprints(ctx, validScenes[i:end])
 
-		if err != nil {
+		var res *graphql.FindScenesBySceneFingerprints
+		if err := withRateLimitRetry(ctx, func() error {
+			var err error
+			res, err = c.client.FindScenesBySceneFingerprints(ctx, validScenes[i:end])
+			return err
+		}); err != nil {
 			return nil, err
 		}
 
-		for _, sceneFragments := range scenes.FindScenesBySceneFingerprints {
+		for _, sceneFragments := range res.FindScenesBySceneFingerprints {
 			var sceneResults []*models.ScrapedScene
 			for _, scene := range sceneFragments {
 				ss, err := c.sceneFragmentToScrapedScene(ctx, scene)

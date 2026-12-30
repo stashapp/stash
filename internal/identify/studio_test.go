@@ -5,8 +5,10 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/stashapp/stash/pkg/match"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/models/mocks"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -107,7 +109,7 @@ func Test_createMissingStudio(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := createMissingStudio(testCtx, tt.args.endpoint, db.Studio, tt.args.studio)
+			got, err := createMissingStudio(testCtx, tt.args.endpoint, db.Studio, tt.args.studio, nil, nil)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("createMissingStudio() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -117,4 +119,48 @@ func Test_createMissingStudio(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_createMissingStudio_parentCached(t *testing.T) {
+	const endpoint = "endpoint"
+
+	parentName := "parentName"
+	parentRemoteID := "parentRemoteID"
+	studioName := "studioName"
+
+	const (
+		parentID  = 1
+		createdID = 2
+	)
+
+	db := mocks.NewDatabase()
+
+	// only the studio itself is created - the parent comes from the cache
+	db.Studio.On("Create", testCtx, mock.MatchedBy(func(s *models.CreateStudioInput) bool {
+		return s.Name == studioName
+	})).Run(func(args mock.Arguments) {
+		s := args.Get(1).(*models.CreateStudioInput)
+		s.ID = createdID
+	}).Return(nil)
+
+	cache := match.NewLookupCache()
+	cache.AddStudio(parentID, endpoint, &models.ScrapedStudio{
+		Name:         parentName,
+		RemoteSiteID: &parentRemoteID,
+	})
+
+	scraped := &models.ScrapedStudio{
+		Name: studioName,
+		Parent: &models.ScrapedStudio{
+			Name:         parentName,
+			RemoteSiteID: &parentRemoteID,
+		},
+	}
+
+	got, err := createMissingStudio(testCtx, endpoint, db.Studio, scraped, nil, cache)
+	assert.NoError(t, err)
+	expected := createdID
+	assert.Equal(t, &expected, got)
+	db.Studio.AssertNumberOfCalls(t, "Create", 1)
+	assert.Equal(t, "1", *scraped.Parent.StoredID)
 }

@@ -34,6 +34,181 @@ type mockHookExecutor struct {
 func (s mockHookExecutor) ExecuteSceneUpdatePostHooks(ctx context.Context, input models.SceneUpdateInput, inputFields []string) {
 }
 
+// mockBatchSceneScraper records the scene IDs passed to each batch call.
+type mockBatchSceneScraper struct {
+	calls   [][]int
+	results map[int][]*models.ScrapedScene
+	err     error
+}
+
+func (s *mockBatchSceneScraper) ScrapeScenes(ctx context.Context, sceneID int) ([]*models.ScrapedScene, error) {
+	results, err := s.ScrapeScenesBatch(ctx, []int{sceneID})
+	if err != nil {
+		return nil, err
+	}
+	return results[0], nil
+}
+
+func (s *mockBatchSceneScraper) ScrapeScenesBatch(ctx context.Context, sceneIDs []int) ([][]*models.ScrapedScene, error) {
+	s.calls = append(s.calls, append([]int(nil), sceneIDs...))
+	if s.err != nil {
+		return nil, s.err
+	}
+
+	ret := make([][]*models.ScrapedScene, len(sceneIDs))
+	for i, id := range sceneIDs {
+		ret[i] = s.results[id]
+	}
+	return ret, nil
+}
+
+type mockProgress struct {
+	tasks      int
+	increments int
+}
+
+func (p *mockProgress) ExecuteTask(description string, fn func()) {
+	p.tasks++
+	fn()
+}
+
+func (p *mockProgress) Increment() {
+	p.increments++
+}
+
+func TestSceneIdentifier_IdentifyBatch(t *testing.T) {
+	boolTrue := true
+	title := "title"
+
+	scenes := []*models.Scene{
+		{ID: 1},
+		{ID: 2},
+		{ID: 3},
+	}
+
+	source1 := &mockBatchSceneScraper{
+		results: map[int][]*models.ScrapedScene{
+			// multiple matches are skipped when the option is set
+			1: {{Title: &title}, {Title: &title}},
+		},
+	}
+	source2 := &mockBatchSceneScraper{}
+
+	identifier := SceneIdentifier{
+		DefaultOptions: &MetadataOptions{
+			SkipMultipleMatches: &boolTrue,
+		},
+		Sources: []ScraperSource{
+			{Scraper: source1},
+			{Scraper: source2},
+		},
+	}
+
+	progress := &mockProgress{}
+	identifier.IdentifyBatch(testCtx, scenes, progress)
+
+	// the batch scraper is queried once for all scenes
+	assert.Equal(t, [][]int{{1, 2, 3}}, source1.calls)
+	// scene 1 produced a skipped multiple match, so it is not queried again
+	assert.Equal(t, [][]int{{2, 3}}, source2.calls)
+	assert.Equal(t, 3, progress.increments)
+}
+
+func TestSceneIdentifier_IdentifyBatch_sourceError(t *testing.T) {
+	scenes := []*models.Scene{
+		{ID: 1},
+		{ID: 2},
+	}
+
+	source1 := &mockBatchSceneScraper{
+		err: errors.New("scrape error"),
+	}
+	source2 := &mockBatchSceneScraper{}
+
+	identifier := SceneIdentifier{
+		Sources: []ScraperSource{
+			{Scraper: source1},
+			{Scraper: source2},
+		},
+	}
+
+	identifier.IdentifyBatch(testCtx, scenes, &mockProgress{})
+
+	// a failing source falls through to the next source for all scenes
+	assert.Equal(t, [][]int{{1, 2}}, source1.calls)
+	assert.Equal(t, [][]int{{1, 2}}, source2.calls)
+}
+
+func TestSceneIdentifier_IdentifyBatch_nonBatchScraper(t *testing.T) {
+	scenes := []*models.Scene{
+		{ID: 1},
+		{ID: 2},
+	}
+
+	scraper := &recordingSceneScraper{}
+	identifier := SceneIdentifier{
+		Sources: []ScraperSource{
+			{Scraper: scraper},
+		},
+	}
+
+	identifier.IdentifyBatch(testCtx, scenes, &mockProgress{})
+
+	// non-batch scrapers are queried once per scene
+	assert.Equal(t, []int{1, 2}, scraper.calls)
+}
+
+type recordingSceneScraper struct {
+	calls   []int
+	results map[int][]*models.ScrapedScene
+}
+
+func (s *recordingSceneScraper) ScrapeScenes(ctx context.Context, sceneID int) ([]*models.ScrapedScene, error) {
+	s.calls = append(s.calls, sceneID)
+	return s.results[sceneID], nil
+}
+
+// recordingTxnManager tracks whether a transaction is currently open.
+type recordingTxnManager struct {
+	open bool
+}
+
+func (m *recordingTxnManager) Begin(ctx context.Context, writable bool) (context.Context, error) {
+	m.open = true
+	return ctx, nil
+}
+
+func (m *recordingTxnManager) Commit(ctx context.Context) error {
+	m.open = false
+	return nil
+}
+
+func (m *recordingTxnManager) Rollback(ctx context.Context) error {
+	m.open = false
+	return nil
+}
+
+func (m *recordingTxnManager) IsLocked(err error) bool {
+	return false
+}
+
+func TestDeferredImageCollector_apply(t *testing.T) {
+	m := &recordingTxnManager{}
+
+	var c deferredImageCollector
+	c.add(func(ctx context.Context) ([]byte, error) {
+		assert.False(t, m.open, "image should be fetched outside of a transaction")
+		return []byte("image"), nil
+	}, func(ctx context.Context, image []byte) error {
+		assert.True(t, m.open, "image should be written inside a transaction")
+		assert.Equal(t, []byte("image"), image)
+		return nil
+	})
+
+	c.apply(testCtx, m)
+	assert.False(t, m.open)
+}
+
 func TestSceneIdentifier_Identify(t *testing.T) {
 	const (
 		errID1 = iota
@@ -723,7 +898,7 @@ func Test_getSceneUpdater_performerGenders(t *testing.T) {
 				result: scrapedScene,
 			}
 
-			updater, err := identifier.getSceneUpdater(testCtx, scene, result)
+			updater, err := identifier.getSceneUpdater(testCtx, scene, result, nil, nil)
 			assert.NoError(t, err)
 			assert.NotNil(t, updater.Partial.PerformerIDs, "expected PerformerIDs to be set")
 			assert.ElementsMatch(t, tt.wantPerformerIDs, updater.Partial.PerformerIDs.IDs)
@@ -779,7 +954,7 @@ func Test_getSceneUpdater_lockedFields(t *testing.T) {
 		},
 	}
 
-	updater, err := identifier.getSceneUpdater(testCtx, s, result)
+	updater, err := identifier.getSceneUpdater(testCtx, s, result, nil, nil)
 	assert.NoError(t, err)
 	assert.False(t, updater.Partial.Title.Set, "locked title should not be set")
 	assert.False(t, updater.Partial.StudioID.Set, "locked studio should not be set")

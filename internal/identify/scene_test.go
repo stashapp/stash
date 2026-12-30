@@ -755,17 +755,10 @@ func Test_sceneRelationships_stashIDs(t *testing.T) {
 func Test_sceneRelationships_cover(t *testing.T) {
 	const (
 		sceneID = iota
-		sceneWithStashID
 		errSceneID
-		existingID
-		validStoredIDInt
 	)
 	existingData := []byte("existingData")
 	newData := []byte("newData")
-	const base64Prefix = "data:image/png;base64,"
-	existingDataEncoded := base64Prefix + utils.GetBase64StringFromData(existingData)
-	newDataEncoded := base64Prefix + utils.GetBase64StringFromData(newData)
-	invalidData := newDataEncoded + "!!!"
 
 	db := mocks.NewDatabase()
 
@@ -778,46 +771,34 @@ func Test_sceneRelationships_cover(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		sceneID int
-		image   *string
-		want    []byte
-		wantErr bool
+		name         string
+		sceneID      int
+		scrapedCover []byte
+		want         []byte
 	}{
 		{
-			"nil image",
+			"no scraped image",
 			sceneID,
 			nil,
 			nil,
-			false,
 		},
 		{
 			"different image",
 			sceneID,
-			&newDataEncoded,
 			newData,
-			false,
+			newData,
 		},
 		{
 			"same image",
 			sceneID,
-			&existingDataEncoded,
+			existingData,
 			nil,
-			false,
 		},
 		{
 			"error getting scene cover",
 			errSceneID,
-			&newDataEncoded,
 			newData,
-			false,
-		},
-		{
-			"invalid data",
-			sceneID,
-			&invalidData,
-			nil,
-			true,
+			newData,
 		},
 	}
 	for _, tt := range tests {
@@ -825,19 +806,84 @@ func Test_sceneRelationships_cover(t *testing.T) {
 			tr.scene = &models.Scene{
 				ID: tt.sceneID,
 			}
-			tr.result = &scrapeResult{
+			tr.scrapedCover = tt.scrapedCover
+
+			got, err := tr.cover(testCtx)
+			if err != nil {
+				t.Errorf("sceneRelationships.cover() error = %v", err)
+				return
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("sceneRelationships.cover() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSceneIdentifier_getCoverImage(t *testing.T) {
+	boolFalse := false
+	boolTrue := true
+	newData := []byte("newData")
+	const base64Prefix = "data:image/png;base64,"
+	newDataEncoded := base64Prefix + utils.GetBase64StringFromData(newData)
+	invalidData := newDataEncoded + "!!!"
+
+	tests := []struct {
+		name    string
+		options *MetadataOptions
+		image   *string
+		want    []byte
+		wantErr bool
+	}{
+		{
+			"nil image",
+			&MetadataOptions{},
+			nil,
+			nil,
+			false,
+		},
+		{
+			"cover image disabled",
+			&MetadataOptions{SetCoverImage: &boolFalse},
+			&newDataEncoded,
+			nil,
+			false,
+		},
+		{
+			"cover image enabled",
+			&MetadataOptions{SetCoverImage: &boolTrue},
+			&newDataEncoded,
+			newData,
+			false,
+		},
+		{
+			"invalid data",
+			&MetadataOptions{},
+			&invalidData,
+			nil,
+			true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			identifier := SceneIdentifier{
+				DefaultOptions: tt.options,
+			}
+
+			result := &scrapeResult{
+				source: ScraperSource{},
 				result: &models.ScrapedScene{
 					Image: tt.image,
 				},
 			}
 
-			got, err := tr.cover(testCtx)
+			got, err := identifier.getCoverImage(testCtx, result)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("sceneRelationships.cover() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("SceneIdentifier.getCoverImage() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("sceneRelationships.cover() = %v, want %v", got, tt.want)
+				t.Errorf("SceneIdentifier.getCoverImage() = %v, want %v", got, tt.want)
 			}
 		})
 	}

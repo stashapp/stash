@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stretchr/testify/assert"
@@ -94,6 +95,63 @@ func newTestClient(t *testing.T, handler func(req gqlRequest) string) *Client {
 	}))
 	t.Cleanup(srv.Close)
 	return NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+}
+
+func TestFindScenesByFingerprintsRetriesOnRateLimit(t *testing.T) {
+	// shorten retry delays for the test
+	oldAttempts, oldBase, oldMax := rateLimitRetryAttempts, rateLimitBaseDelay, rateLimitMaxDelay
+	rateLimitRetryAttempts = 2
+	rateLimitBaseDelay = time.Millisecond
+	rateLimitMaxDelay = 2 * time.Millisecond
+	t.Cleanup(func() {
+		rateLimitRetryAttempts, rateLimitBaseDelay, rateLimitMaxDelay = oldAttempts, oldBase, oldMax
+	})
+
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.Header().Set("Content-Type", "application/json")
+		if attempts <= 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"errors":[{"message":"rate limit exceeded"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"findScenesBySceneFingerprints":[[{"id":"1","title":"matched"}]]}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+
+	fps := []models.Fingerprints{
+		{{Type: models.FingerprintTypeOshash, Fingerprint: "os-1"}},
+	}
+
+	results, err := c.FindScenesByFingerprints(context.Background(), fps)
+	assert.NoError(t, err)
+	assert.Equal(t, 3, attempts, "expected two retries")
+	assert.Len(t, results, 1)
+	assert.Len(t, results[0], 1)
+}
+
+func TestFindScenesByFingerprintsNoRetryOnOtherError(t *testing.T) {
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"errors":[{"message":"internal error"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient(models.StashBox{Endpoint: srv.URL}, MaxRequestsPerMinute(100000))
+
+	fps := []models.Fingerprints{
+		{{Type: models.FingerprintTypeOshash, Fingerprint: "os-1"}},
+	}
+
+	_, err := c.FindScenesByFingerprints(context.Background(), fps)
+	assert.Error(t, err)
+	assert.Equal(t, 1, attempts, "non rate limit errors are not retried")
 }
 
 func TestSubmitFingerprintsBatchesAndMapsRejections(t *testing.T) {

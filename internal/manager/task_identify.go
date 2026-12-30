@@ -8,7 +8,6 @@ import (
 
 	"github.com/stashapp/stash/internal/identify"
 	"github.com/stashapp/stash/pkg/job"
-	"github.com/stashapp/stash/pkg/logger"
 	"github.com/stashapp/stash/pkg/match"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/scene"
@@ -26,6 +25,8 @@ type IdentifyJob struct {
 
 	stashBoxes []*models.StashBox
 	progress   *job.Progress
+	// cache of entity lookups, shared across all scenes in the job
+	cache *match.LookupCache
 }
 
 func CreateIdentifyJob(input identify.Options) *IdentifyJob {
@@ -33,6 +34,7 @@ func CreateIdentifyJob(input identify.Options) *IdentifyJob {
 		postHookExecutor: instance.PluginCache,
 		input:            input,
 		stashBoxes:       instance.Config.GetStashBoxes(),
+		cache:            match.NewLookupCache(),
 	}
 }
 
@@ -49,8 +51,6 @@ func (j *IdentifyJob) Execute(ctx context.Context, progress *job.Progress) error
 		return err
 	}
 
-	// if scene ids provided, use those
-	// otherwise, batch query for all scenes - ordering by path
 	// don't use a transaction to query scenes
 	r := instance.Repository
 	if err := r.WithDB(ctx, func(ctx context.Context) error {
@@ -64,23 +64,32 @@ func (j *IdentifyJob) Execute(ctx context.Context, progress *job.Progress) error
 		}
 
 		progress.SetTotal(len(sceneIDs))
-		for _, id := range sceneIDs {
+
+		// process the scenes in batches to limit memory usage
+		for start := 0; start < len(sceneIDs); start += identify.DefaultBatchSize {
 			if job.IsCancelled(ctx) {
 				break
 			}
 
-			// find the scene
-			var err error
-			scene, err := r.Scene.Find(ctx, id)
-			if err != nil {
-				return fmt.Errorf("finding scene id %d: %w", id, err)
+			end := min(start+identify.DefaultBatchSize, len(sceneIDs))
+			batchIDs := sceneIDs[start:end]
+
+			scenes := make([]*models.Scene, 0, len(batchIDs))
+			for _, id := range batchIDs {
+				// find the scene
+				scene, err := r.Scene.Find(ctx, id)
+				if err != nil {
+					return fmt.Errorf("finding scene id %d: %w", id, err)
+				}
+
+				if scene == nil {
+					return fmt.Errorf("scene with id %d not found", id)
+				}
+
+				scenes = append(scenes, scene)
 			}
 
-			if scene == nil {
-				return fmt.Errorf("scene with id %d not found", id)
-			}
-
-			j.identifyScene(ctx, scene, sources)
+			j.identifyScenes(ctx, scenes, sources)
 		}
 
 		return nil
@@ -104,60 +113,76 @@ func (j *IdentifyJob) identifyAllScenes(ctx context.Context, sources []identify.
 		Sort: &sort,
 	}
 
-	// get the count
-	pp := 0
-	findFilter.PerPage = &pp
-	countResult, err := r.Scene.Query(ctx, models.SceneQueryOptions{
-		QueryOptions: models.QueryOptions{
-			FindFilter: findFilter,
-			Count:      true,
-		},
-		SceneFilter: sceneFilter,
-	})
-	if err != nil {
-		return fmt.Errorf("error getting scene count: %w", err)
+	// collect the scene IDs before identifying. Scenes are modified during the
+	// run (e.g. marked as organised), which would cause later pages to be
+	// skipped if the scenes were queried page by page while being modified.
+	var sceneIDs []int
+	if err := scene.BatchProcess(ctx, r.Scene, sceneFilter, findFilter, func(scene *models.Scene) error {
+		sceneIDs = append(sceneIDs, scene.ID)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("error querying for scenes: %w", err)
 	}
 
-	j.progress.SetTotal(countResult.Count)
+	j.progress.SetTotal(len(sceneIDs))
 
-	return scene.BatchProcess(ctx, r.Scene, sceneFilter, findFilter, func(scene *models.Scene) error {
+	for start := 0; start < len(sceneIDs); start += identify.DefaultBatchSize {
 		if job.IsCancelled(ctx) {
 			return nil
 		}
 
-		j.identifyScene(ctx, scene, sources)
-		return nil
-	})
+		end := min(start+identify.DefaultBatchSize, len(sceneIDs))
+		batchIDs := sceneIDs[start:end]
+
+		scenes, err := r.Scene.FindMany(ctx, batchIDs)
+		if err != nil {
+			return fmt.Errorf("error finding scenes: %w", err)
+		}
+
+		j.identifyScenes(ctx, orderScenes(batchIDs, scenes), sources)
+	}
+
+	return nil
 }
 
-func (j *IdentifyJob) identifyScene(ctx context.Context, s *models.Scene, sources []identify.ScraperSource) {
-	if job.IsCancelled(ctx) {
+// orderScenes returns the scenes in the order of the provided IDs, omitting
+// scenes that were not found.
+func orderScenes(ids []int, scenes []*models.Scene) []*models.Scene {
+	byID := make(map[int]*models.Scene, len(scenes))
+	for _, s := range scenes {
+		byID[s.ID] = s
+	}
+
+	ret := make([]*models.Scene, 0, len(ids))
+	for _, id := range ids {
+		if s, found := byID[id]; found {
+			ret = append(ret, s)
+		}
+	}
+
+	return ret
+}
+
+func (j *IdentifyJob) identifyScenes(ctx context.Context, scenes []*models.Scene, sources []identify.ScraperSource) {
+	if len(scenes) == 0 {
 		return
 	}
 
-	var taskError error
-	j.progress.ExecuteTask("Identifying "+s.Path, func() {
-		r := instance.Repository
-		task := identify.SceneIdentifier{
-			TxnManager:         r.TxnManager,
-			SceneReaderUpdater: r.Scene,
-			StudioReaderWriter: r.Studio,
-			PerformerCreator:   r.Performer,
-			TagFinderCreator:   r.Tag,
+	r := instance.Repository
+	task := identify.SceneIdentifier{
+		TxnManager:         r.TxnManager,
+		SceneReaderUpdater: r.Scene,
+		StudioReaderWriter: r.Studio,
+		PerformerCreator:   r.Performer,
+		TagFinderCreator:   r.Tag,
+		Cache:              j.cache,
 
-			DefaultOptions:              j.input.Options,
-			Sources:                     sources,
-			SceneUpdatePostHookExecutor: j.postHookExecutor,
-		}
-
-		taskError = task.Identify(ctx, s)
-	})
-
-	if taskError != nil {
-		logger.Errorf("Error encountered identifying %s: %v", s.Path, taskError)
+		DefaultOptions:              j.input.Options,
+		Sources:                     sources,
+		SceneUpdatePostHookExecutor: j.postHookExecutor,
 	}
 
-	j.progress.Increment()
+	task.IdentifyBatch(ctx, scenes, j.progress)
 }
 
 func (j *IdentifyJob) getSources() ([]identify.ScraperSource, error) {
@@ -175,6 +200,7 @@ func (j *IdentifyJob) getSources() ([]identify.ScraperSource, error) {
 				PerformerFinder: instance.Repository.Performer,
 				TagFinder:       instance.Repository.Tag,
 				StudioFinder:    instance.Repository.Studio,
+				Cache:           j.cache,
 			}
 
 			src = identify.ScraperSource{
@@ -268,24 +294,41 @@ type sceneFingerprintGetter interface {
 }
 
 func (s stashboxSource) ScrapeScenes(ctx context.Context, sceneID int) ([]*models.ScrapedScene, error) {
+	results, err := s.ScrapeScenesBatch(ctx, []int{sceneID})
+	if err != nil {
+		return nil, err
+	}
+
+	if len(results) == 0 {
+		return nil, nil
+	}
+
+	return results[0], nil
+}
+
+// ScrapeScenesBatch queries the stash-box for all of the provided scenes in a
+// single request.
+func (s stashboxSource) ScrapeScenesBatch(ctx context.Context, sceneIDs []int) ([][]*models.ScrapedScene, error) {
 	var fps []models.Fingerprints
 	if err := txn.WithReadTxn(ctx, s.txnManager, func(ctx context.Context) error {
 		var err error
-		fps, err = s.sceneFingerprintGetter.GetScenesFingerprints(ctx, []int{sceneID})
+		fps, err = s.sceneFingerprintGetter.GetScenesFingerprints(ctx, sceneIDs)
 		return err
 	}); err != nil {
 		return nil, fmt.Errorf("error getting scene fingerprints: %w", err)
 	}
 
-	results, err := s.FindSceneByFingerprints(ctx, fps[0])
+	results, err := s.FindScenesByFingerprints(ctx, fps)
 	if err != nil {
-		return nil, fmt.Errorf("error querying stash-box using scene ID %d: %w", sceneID, err)
+		return nil, fmt.Errorf("error querying stash-box for %d scenes: %w", len(sceneIDs), err)
 	}
 
 	if err := txn.WithReadTxn(ctx, s.txnManager, func(ctx context.Context) error {
 		for _, ret := range results {
-			if err := s.matcher.MatchRelationships(ctx, ret, s.endpoint); err != nil {
-				return err
+			for _, scene := range ret {
+				if err := s.matcher.MatchRelationships(ctx, scene, s.endpoint); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -293,11 +336,7 @@ func (s stashboxSource) ScrapeScenes(ctx context.Context, sceneID int) ([]*model
 		return nil, fmt.Errorf("error matching scene relationships: %w", err)
 	}
 
-	if len(results) > 0 {
-		return results, nil
-	}
-
-	return nil, nil
+	return results, nil
 }
 
 func (s stashboxSource) String() string {

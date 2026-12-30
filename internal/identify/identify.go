@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/stashapp/stash/pkg/logger"
+	"github.com/stashapp/stash/pkg/match"
 	"github.com/stashapp/stash/pkg/models"
 	"github.com/stashapp/stash/pkg/scene"
 	"github.com/stashapp/stash/pkg/sliceutil"
@@ -34,6 +35,27 @@ type SceneScraper interface {
 	ScrapeScenes(ctx context.Context, sceneID int) ([]*models.ScrapedScene, error)
 }
 
+// SceneBatchScraper is implemented by scene scrapers that can query multiple
+// scenes in a single operation.
+type SceneBatchScraper interface {
+	// ScrapeScenesBatch returns the scrape results for each scene ID, in the
+	// same order as the input. Each element is the list of matches for that
+	// scene.
+	ScrapeScenesBatch(ctx context.Context, sceneIDs []int) ([][]*models.ScrapedScene, error)
+}
+
+// ProgressReporter reports the progress of an identify batch.
+type ProgressReporter interface {
+	// ExecuteTask executes fn as a task with the given description.
+	ExecuteTask(description string, fn func())
+	// Increment increments the number of processed items.
+	Increment()
+}
+
+// DefaultBatchSize is the number of scenes processed in one batch. It matches
+// the maximum number of scenes accepted by stash-box in a single request.
+const DefaultBatchSize = 40
+
 type SceneUpdatePostHookExecutor interface {
 	ExecuteSceneUpdatePostHooks(ctx context.Context, input models.SceneUpdateInput, inputFields []string)
 }
@@ -51,6 +73,9 @@ type SceneIdentifier struct {
 	StudioReaderWriter models.StudioReaderWriter
 	PerformerCreator   PerformerCreator
 	TagFinderCreator   models.TagFinderCreator
+	// Cache is optional. If set, entity lookups are cached and newly created
+	// entities are added to it.
+	Cache *match.LookupCache
 
 	DefaultOptions              *MetadataOptions
 	Sources                     []ScraperSource
@@ -66,19 +91,131 @@ func (t *SceneIdentifier) Identify(ctx context.Context, scene *models.Scene) err
 		}
 	}
 
-	if result == nil {
-		if multipleMatchErr != nil {
+	return t.applyOutcome(ctx, scene, scrapeOutcome{
+		result:        result,
+		multipleMatch: multipleMatchErr,
+	})
+}
+
+// IdentifyBatch identifies the provided scenes in batches. Sources that
+// implement SceneBatchScraper are queried once per batch of scenes rather than
+// once per scene.
+func (t *SceneIdentifier) IdentifyBatch(ctx context.Context, scenes []*models.Scene, progress ProgressReporter) {
+	for start := 0; start < len(scenes); start += DefaultBatchSize {
+		if ctx.Err() != nil {
+			return
+		}
+
+		end := min(start+DefaultBatchSize, len(scenes))
+		t.identifyBatch(ctx, scenes[start:end], progress)
+	}
+}
+
+type scrapeOutcome struct {
+	result        *scrapeResult
+	multipleMatch *MultipleMatchesFoundError
+}
+
+func (t *SceneIdentifier) identifyBatch(ctx context.Context, scenes []*models.Scene, progress ProgressReporter) {
+	outcomes := make(map[int]scrapeOutcome, len(scenes))
+	pending := scenes
+
+	// iterate through the sources in order. Scenes matched by a source are
+	// removed from the pending list, so later sources are not queried for them.
+	for _, source := range t.Sources {
+		if len(pending) == 0 || ctx.Err() != nil {
+			break
+		}
+
+		ids := make([]int, len(pending))
+		for i, s := range pending {
+			ids[i] = s.ID
+		}
+
+		results, err := t.scrapeSource(ctx, source, ids)
+		if err != nil {
+			logger.Errorf("error scraping from %v: %v", source.Scraper, err)
+			continue
+		}
+
+		var remaining []*models.Scene
+		for i, s := range pending {
+			var sceneResults []*models.ScrapedScene
+			if i < len(results) {
+				sceneResults = results[i]
+			}
+
+			if len(sceneResults) == 0 {
+				remaining = append(remaining, s)
+				continue
+			}
+
+			options := t.getOptions(source)
+			if len(sceneResults) > 1 && utils.IsTrue(options.SkipMultipleMatches) {
+				outcomes[s.ID] = scrapeOutcome{
+					multipleMatch: &MultipleMatchesFoundError{Source: source},
+				}
+			} else {
+				outcomes[s.ID] = scrapeOutcome{
+					result: &scrapeResult{
+						result: sceneResults[0],
+						source: source,
+					},
+				}
+			}
+		}
+
+		pending = remaining
+	}
+
+	for _, s := range scenes {
+		if ctx.Err() != nil {
+			return
+		}
+
+		outcome := outcomes[s.ID]
+		progress.ExecuteTask("Identifying "+s.Path, func() {
+			if err := t.applyOutcome(ctx, s, outcome); err != nil {
+				logger.Errorf("Error encountered identifying %s: %v", s.Path, err)
+			}
+		})
+		progress.Increment()
+	}
+}
+
+// scrapeSource queries the source for the provided scene IDs. Batch-capable
+// sources are queried once, others individually.
+func (t *SceneIdentifier) scrapeSource(ctx context.Context, source ScraperSource, sceneIDs []int) ([][]*models.ScrapedScene, error) {
+	if batchScraper, ok := source.Scraper.(SceneBatchScraper); ok {
+		return batchScraper.ScrapeScenesBatch(ctx, sceneIDs)
+	}
+
+	results := make([][]*models.ScrapedScene, len(sceneIDs))
+	for i, id := range sceneIDs {
+		r, err := source.Scraper.ScrapeScenes(ctx, id)
+		if err != nil {
+			// preserve existing behaviour: log and try the next source
+			logger.Errorf("error scraping from %v: %v", source.Scraper, err)
+			continue
+		}
+		results[i] = r
+	}
+
+	return results, nil
+}
+
+// applyOutcome applies the scrape outcome to the scene. A nil outcome leaves
+// the scene unchanged.
+func (t *SceneIdentifier) applyOutcome(ctx context.Context, scene *models.Scene, outcome scrapeOutcome) error {
+	if outcome.result == nil {
+		if outcome.multipleMatch != nil {
 			logger.Debugf("Identify skipped because multiple results returned for %s", scene.Path)
 
 			// find if the scene should be tagged for multiple results
-			options := t.getOptions(multipleMatchErr.Source)
+			options := t.getOptions(outcome.multipleMatch.Source)
 			if options.SkipMultipleMatchTag != nil && len(*options.SkipMultipleMatchTag) > 0 {
 				// Tag it with the multiple results tag
-				err := t.addTagToScene(ctx, scene, *options.SkipMultipleMatchTag)
-				if err != nil {
-					return err
-				}
-				return nil
+				return t.addTagToScene(ctx, scene, *options.SkipMultipleMatchTag)
 			}
 		} else {
 			logger.Debugf("Unable to identify %s", scene.Path)
@@ -87,7 +224,7 @@ func (t *SceneIdentifier) Identify(ctx context.Context, scene *models.Scene) err
 	}
 
 	// results were found, modify the scene
-	if err := t.modifyScene(ctx, scene, result); err != nil {
+	if err := t.modifyScene(ctx, scene, outcome.result); err != nil {
 		return fmt.Errorf("error modifying scene: %v", err)
 	}
 
@@ -166,7 +303,67 @@ func (t *SceneIdentifier) getOptions(source ScraperSource) MetadataOptions {
 	return options
 }
 
-func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, result *scrapeResult) (*scene.UpdateSet, error) {
+// deferredImageUpdate is an image that is fetched and written after the main
+// transaction has committed. Fetching the image may involve network access, so
+// it is kept out of the write transaction.
+type deferredImageUpdate struct {
+	// getImage returns the image data. It may perform network access.
+	getImage func(ctx context.Context) ([]byte, error)
+	// setImage writes the image to the database.
+	setImage func(ctx context.Context, image []byte) error
+}
+
+// deferredImageCollector accumulates deferred image updates.
+type deferredImageCollector []deferredImageUpdate
+
+// add queues an image update to be applied after the transaction.
+func (c *deferredImageCollector) add(getImage func(ctx context.Context) ([]byte, error), setImage func(ctx context.Context, image []byte) error) {
+	*c = append(*c, deferredImageUpdate{
+		getImage: getImage,
+		setImage: setImage,
+	})
+}
+
+// apply executes the queued image updates, each in its own transaction. Image
+// fetch and database errors are logged and do not fail the identify operation.
+func (c deferredImageCollector) apply(ctx context.Context, m txn.Manager) {
+	for _, u := range c {
+		image, err := u.getImage(ctx)
+		if err != nil {
+			logger.Errorf("Error getting image: %v", err)
+			continue
+		}
+
+		if len(image) == 0 {
+			continue
+		}
+
+		if err := txn.WithTxn(ctx, m, func(ctx context.Context) error {
+			return u.setImage(ctx, image)
+		}); err != nil {
+			logger.Errorf("Error updating image: %v", err)
+		}
+	}
+}
+
+// getCoverImage processes the scraped cover image. This is done outside of the
+// write transaction since it may involve network access.
+func (t *SceneIdentifier) getCoverImage(ctx context.Context, result *scrapeResult) ([]byte, error) {
+	options := t.getOptions(result.source)
+	// SetCoverImage defaults to true if unset
+	if options.SetCoverImage != nil && !*options.SetCoverImage {
+		return nil, nil
+	}
+
+	scraped := result.result.Image
+	if scraped == nil || *scraped == "" {
+		return nil, nil
+	}
+
+	return utils.ProcessImageInput(ctx, *scraped)
+}
+
+func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, result *scrapeResult, scrapedCover []byte, deferredImages *deferredImageCollector) (*scene.UpdateSet, error) {
 	ret := &scene.UpdateSet{
 		ID: s.ID,
 	}
@@ -193,6 +390,9 @@ func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, 
 		result:                   result,
 		fieldOptions:             fieldOptions,
 		skipSingleNamePerformers: utils.IsTrue(options.SkipSingleNamePerformers),
+		scrapedCover:             scrapedCover,
+		deferredImages:           deferredImages,
+		cache:                    t.Cache,
 	}
 
 	setOrganized := utils.IsTrue(options.SetOrganized)
@@ -295,7 +495,15 @@ func (t *SceneIdentifier) getSceneUpdater(ctx context.Context, s *models.Scene, 
 }
 
 func (t *SceneIdentifier) modifyScene(ctx context.Context, s *models.Scene, result *scrapeResult) error {
+	// process the cover image outside of the transaction, since it may involve
+	// network access
+	scrapedCover, err := t.getCoverImage(ctx, result)
+	if err != nil {
+		return fmt.Errorf("error processing cover image: %w", err)
+	}
+
 	var updater *scene.UpdateSet
+	var deferredImages deferredImageCollector
 	if err := txn.WithTxn(ctx, t.TxnManager, func(ctx context.Context) error {
 		// load scene relationships
 		if err := s.LoadLockState(ctx, t.SceneReaderUpdater); err != nil {
@@ -312,7 +520,7 @@ func (t *SceneIdentifier) modifyScene(ctx context.Context, s *models.Scene, resu
 		}
 
 		var err error
-		updater, err = t.getSceneUpdater(ctx, s, result)
+		updater, err = t.getSceneUpdater(ctx, s, result, scrapedCover, &deferredImages)
 		if err != nil {
 			return err
 		}
@@ -338,6 +546,10 @@ func (t *SceneIdentifier) modifyScene(ctx context.Context, s *models.Scene, resu
 	}); err != nil {
 		return err
 	}
+
+	// image updates are applied outside of the transaction, since fetching
+	// them may involve network access
+	deferredImages.apply(ctx, t.TxnManager)
 
 	// fire post-update hooks
 	if !updater.IsEmpty() {
