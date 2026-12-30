@@ -789,6 +789,12 @@ export const LightboxImage: React.FC<IProps> = ({
   }
 
   function onTouchEnd(ev: React.TouchEvent) {
+    // Stop the browser synthesizing a click from this touch. After a double-tap
+    // zooms out, that click would land beside the shrunken image and close the
+    // lightbox. (React registers touchstart as passive, so preventing it there
+    // has no effect.)
+    if (ev.cancelable) ev.preventDefault();
+
     setMoving(false);
     lastTouchEnd.current = ev.timeStamp;
 
