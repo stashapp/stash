@@ -47,6 +47,7 @@ const (
 	logoutEndpoint      = "/logout"
 	gqlEndpoint         = "/graphql"
 	playgroundEndpoint  = "/playground"
+	shutdownEndpoint    = "/shutdown"
 )
 
 type Server struct {
@@ -80,7 +81,7 @@ func (dir osFS) Open(name string) (fs.File, error) {
 
 // Initialize creates a new [Server] instance.
 // It assumes that the [manager.Manager] instance has been initialised.
-func Initialize() (*Server, error) {
+func Initialize(exit chan<- int) (*Server, error) {
 	mgr := manager.GetInstance()
 	cfg := mgr.Config
 
@@ -237,6 +238,7 @@ func Initialize() (*Server, error) {
 		w.Header().Set("Cache-Control", "no-cache")
 		staticLoginUI.ServeHTTP(w, r)
 	})
+	r.Get(shutdownEndpoint, handleShutdown(exit))
 
 	// Serve static folders
 	customServedFolders := cfg.GetCustomServedFolders()
@@ -668,4 +670,12 @@ func BaseURLMiddleware(next http.Handler) http.Handler {
 
 func getProxyPrefix(r *http.Request) string {
 	return strings.TrimRight(r.Header.Get("X-Forwarded-Prefix"), "/")
+}
+
+func handleShutdown(exit chan<- int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger.Infof("stash server is shutting down")
+		exit <- 0
+		w.WriteHeader(http.StatusAccepted)
+	}
 }

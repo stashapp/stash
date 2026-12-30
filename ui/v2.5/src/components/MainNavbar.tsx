@@ -1,9 +1,9 @@
 import React, {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
-  useCallback,
-  useMemo,
 } from "react";
 import {
   defineMessages,
@@ -11,10 +11,10 @@ import {
   MessageDescriptor,
   useIntl,
 } from "react-intl";
-import { Nav, Navbar, Button } from "react-bootstrap";
+import { Button, Nav, Navbar } from "react-bootstrap";
 import { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { LinkContainer } from "react-router-bootstrap";
-import { Link, NavLink, useLocation, useHistory } from "react-router-dom";
+import { Link, NavLink, useHistory, useLocation } from "react-router-dom";
 import Mousetrap from "mousetrap";
 
 import SessionUtils from "src/utils/session";
@@ -40,6 +40,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { baseURL } from "src/core/createClient";
 import { PatchComponent } from "src/patch";
+import { ShutdownButton } from "./ShutdownButton";
 
 interface IMenuItem {
   name: string;
@@ -49,6 +50,7 @@ interface IMenuItem {
   hotkey: string;
   userCreatable?: boolean;
 }
+
 const messages = defineMessages({
   scenes: {
     id: "scenes",
@@ -93,6 +95,10 @@ const messages = defineMessages({
   statistics: {
     id: "statistics",
     defaultMessage: "Statistics",
+  },
+  shutdown: {
+    id: "shutdown",
+    defaultMessage: "Shutdown Server",
   },
 });
 
@@ -291,6 +297,12 @@ export const MainNavbar: React.FC = () => {
     }
   }
 
+  function maybeRenderShutdown() {
+    if (SessionUtils.isLoggedIn()) {
+      return <ShutdownButton />;
+    }
+  }
+
   const handleDismiss = useCallback(() => setExpanded(false), []);
 
   function renderUtilityButtons() {
@@ -341,6 +353,7 @@ export const MainNavbar: React.FC = () => {
           <Icon icon={faQuestionCircle} />
         </Button>
         {maybeRenderLogout()}
+        {maybeRenderShutdown()}
       </>
     );
   }
