@@ -150,12 +150,23 @@
     }
 
     &-image {
-      content-visibility: auto;
+      align-items: center;
       display: flex;
+      flex-shrink: 0;
+      height: 100%;
+      justify-content: center;
+      overflow: hidden;
       width: 100vw;
 
       &-wrapper {
-        margin: auto;
+        display: flex;
+        flex-shrink: 0;
+      }
+
+      img,
+      video {
+        max-height: none;
+        max-width: none;
       }
 
       img {
