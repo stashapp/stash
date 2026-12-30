@@ -152,10 +152,36 @@
     &-image {
       content-visibility: auto;
       display: flex;
+      position: relative;
+      touch-action: none;
       width: 100vw;
 
       &-wrapper {
-        margin: auto;
+        left: 50%;
+        position: absolute;
+        top: 50%;
+        width: max-content;
+      }
+
+      // on its own layer, so that it stays animated while the browser is blocked
+      &-busy {
+        left: 50%;
+        opacity: 0;
+        pointer-events: none;
+        position: absolute;
+        top: 50%;
+        transform: translate(-50%, -50%) translateZ(0);
+        transition: opacity 100ms linear;
+        z-index: 10;
+
+        &.active {
+          opacity: 1;
+        }
+      }
+
+      img,
+      video {
+        display: block;
       }
 
       img {

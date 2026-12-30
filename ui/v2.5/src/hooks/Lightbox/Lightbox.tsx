@@ -19,7 +19,7 @@ import { useRatingKeybinds } from "../keybinds";
 import usePageVisibility from "../PageVisibility";
 import { useToast } from "../Toast";
 import { FormattedMessage, useIntl } from "react-intl";
-import { LightboxImage, maxZoomForPixels } from "./LightboxImage";
+import { LightboxImage } from "./LightboxImage";
 import { useConfigurationContext } from "../Config";
 import { Link } from "react-router-dom";
 import { OCounterButton } from "src/components/Scenes/SceneDetails/OCounterButton";
@@ -203,17 +203,8 @@ export const LightboxComponent: React.FC<IProps> = ({
   const [zoom, setZoom] = useState(1);
 
   function updateZoom(v: number) {
-    // Per-image cap (large images on phones get a smaller ceiling - see
-    // maxZoomForPixels) so a runaway scroll/keyboard zoom can't grow the image
-    // into a giant composited layer that crashes the tab. Uses the current
-    // image's natural dimensions, same source the carousel passes to each tile.
-    const ci = index === null ? initialIndex : index;
-    const vf = images[ci]?.visual_files?.[0];
-    const maxZoom = maxZoomForPixels((vf?.width ?? 0) * (vf?.height ?? 0));
     if (v < MIN_ZOOM) {
       setZoom(MIN_ZOOM);
-    } else if (v > maxZoom) {
-      setZoom(maxZoom);
     } else if (Math.abs(v - 1) < ZOOM_NONE_EPSILON) {
       // "snap to 1" effect: if new zoom is close to 1, set to 1
       setZoom(1);
@@ -479,7 +470,13 @@ export const LightboxComponent: React.FC<IProps> = ({
     [hide]
   );
 
+  // Where the last press began. The click that follows a tap goes to whatever is
+  // there by then, which is the background if a double-tap has just shrunk the
+  // image. That must not close the lightbox.
+  const pressTarget = useRef<EventTarget | null>(null);
+
   const handleClose = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target !== pressTarget.current) return;
     const { className } = e.target as Element;
     if (className?.includes?.(CLASSNAME_IMAGE)) close();
   };
@@ -1082,13 +1079,12 @@ export const LightboxComponent: React.FC<IProps> = ({
                     debouncedScrollReset={debouncedScrollReset}
                     onLeft={handleLeft}
                     onRight={handleRight}
-                    onSwipeDelete={
+                    onDelete={
                       currentImage?.id !== undefined
                         ? () => setDeleteTarget(currentImage)
                         : undefined
                     }
-                    onSwipeClose={close}
-                    onResetPosition={() => setResetPosition((r) => !r)}
+                    onClose={close}
                     navigationEnabled={!!allowNavigation}
                     isVideo={isVideo(image.visual_files?.[0] ?? {})}
                   />
@@ -1201,6 +1197,9 @@ export const LightboxComponent: React.FC<IProps> = ({
       className={CLASSNAME}
       role="presentation"
       ref={containerRef}
+      onPointerDownCapture={(e) => {
+        pressTarget.current = e.target;
+      }}
       onClick={handleClose}
     >
       {renderBody()}
