@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button, ButtonGroup, OverlayTrigger, Tooltip } from "react-bootstrap";
 import { useHistory } from "react-router-dom";
 import cx from "classnames";
@@ -55,21 +61,33 @@ export const ScenePreview: React.FC<IScenePreviewProps> = React.memo(
     volume,
   }) => {
     const videoEl = useRef<HTMLVideoElement>(null);
+    // The video is off-screen until the card is hovered, and only gets a source
+    // then. Safari freezes if many videos on a page have one, as it repeatedly
+    // checks them all for Now Playing.
+    const [visible, setVisible] = useState(false);
+    const [wasVisible, setWasVisible] = useState(false);
 
     useEffect(() => {
       const observer = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.intersectionRatio > 0)
-            // Catch is necessary due to DOMException if user hovers before clicking on page
-            videoEl.current?.play()?.catch(() => {});
-          else videoEl.current?.pause();
-        });
+        const isVisible = entries[entries.length - 1].intersectionRatio > 0;
+        setVisible(isVisible);
+        if (isVisible) setWasVisible(true);
       });
 
       if (videoEl.current) observer.observe(videoEl.current);
 
       return () => observer.disconnect();
     }, []);
+
+    useEffect(() => {
+      // play only once the source is set, as the first play would not start
+      if (!wasVisible) return;
+
+      if (visible)
+        // Catch is necessary due to DOMException if user hovers before clicking on page
+        videoEl.current?.play()?.catch(() => {});
+      else videoEl.current?.pause();
+    }, [visible, wasVisible]);
 
     useEffect(() => {
       if (videoEl?.current?.volume)
@@ -92,7 +110,7 @@ export const ScenePreview: React.FC<IScenePreviewProps> = React.memo(
           loop
           preload="none"
           ref={videoEl}
-          src={video}
+          src={wasVisible ? video : undefined}
         />
         <PreviewScrubber
           vttPath={vttPath}
