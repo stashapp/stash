@@ -193,6 +193,7 @@ const ScenePage: React.FC<IProps> = PatchComponent("ScenePage", (props) => {
   const intl = useIntl();
   const history = useHistory();
   const [updateScene] = useSceneUpdate();
+  const [queueFingerprints] = GQL.useQueueStashBoxFingerprintsMutation();
   const [generateScreenshot] = useSceneGenerateScreenshot();
   const [screenshotJobID, setScreenshotJobID] = useState<string>();
   const { configuration } = useConfigurationContext();
@@ -309,6 +310,18 @@ const ScenePage: React.FC<IProps> = PatchComponent("ScenePage", (props) => {
   });
 
   async function onSave(input: GQL.SceneCreateInput) {
+    // stash IDs added (or changed) in the edit panel, by the + button or by
+    // scraping from a stash-box. Their fingerprints are queued for submission,
+    // as the tagger does. Identify sets stash IDs server-side and doesn't queue.
+    const addedEndpoints = (input.stash_ids ?? [])
+      .filter(
+        (s) =>
+          !scene.stash_ids.some(
+            (o) => o.endpoint === s.endpoint && o.stash_id === s.stash_id
+          )
+      )
+      .map((s) => s.endpoint);
+
     await updateScene({
       variables: {
         input: {
@@ -317,6 +330,15 @@ const ScenePage: React.FC<IProps> = PatchComponent("ScenePage", (props) => {
         },
       },
     });
+
+    // the scene is saved; a failed queue call shouldn't fail the save
+    for (const endpoint of addedEndpoints) {
+      queueFingerprints({
+        variables: {
+          input: { stash_box_endpoint: endpoint, scene_ids: [scene.id] },
+        },
+      }).catch((err) => Toast.error(err));
+    }
     Toast.success(
       intl.formatMessage(
         { id: "toast.updated_entity" },
