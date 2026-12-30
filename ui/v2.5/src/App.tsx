@@ -7,7 +7,7 @@ import {
   useRouteMatch,
 } from "react-router-dom";
 import { IntlProvider, CustomFormats, FormattedMessage } from "react-intl";
-import { Helmet } from "react-helmet";
+import { Helmet } from "react-helmet-async";
 import cloneDeep from "lodash-es/cloneDeep";
 import mergeWith from "lodash-es/mergeWith";
 import { ToastProvider } from "src/hooks/Toast";

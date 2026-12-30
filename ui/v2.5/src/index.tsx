@@ -1,6 +1,7 @@
 import { ApolloProvider } from "@apollo/client";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { HelmetProvider } from "react-helmet-async";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { getClient } from "./core/StashService";
@@ -23,7 +24,9 @@ flushSync(() => {
       />
       <BrowserRouter basename={baseURL}>
         <ApolloProvider client={getClient()}>
-          <App />
+          <HelmetProvider>
+            <App />
+          </HelmetProvider>
         </ApolloProvider>
       </BrowserRouter>
     </>
