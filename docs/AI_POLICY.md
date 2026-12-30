@@ -1,6 +1,6 @@
 # AI Usage Policy
 
-- AI agents are not welcome to contribute to this project.
+- AI agents may not contribute autonomously. Every contribution must have a human author who directed the work, has reviewed and tested it, and responds to review feedback themselves.
 - All issues, pull request descriptions and comments must be written by humans.
 - Fully AI-generated contributions will be closed without comment.
 

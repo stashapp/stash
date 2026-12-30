@@ -141,7 +141,7 @@ Note: `gqlgen.yml` maps GraphQL types to Go structs and controls code generation
 - Support for hooks that trigger on events (e.g., `Scene.Create.Post`)
 - Plugin cache in manager for performance
 - RPC communication between Go and JavaScript plugins
-- Example hooks: `Scene.Create.Post`, `Scene.Update.Post`, `Scan.Post`
+- Example hooks: `Scene.Create.Post`, `Scene.Update.Post`, `Scene.Destroy.Post`
 
 Key files:
 - `plugins.go` - Plugin loading and execution
@@ -181,10 +181,10 @@ Key files:
 - `job.go` - Job interface and progress tracking
 - `subscribe.go` - Subscription support for job updates
 
-Task implementations in `internal/manager/task/`:
+Task implementations in `internal/manager/`:
 - `task_scan.go` - File scanning
 - `task_generate.go` - Thumbnail/sprite generation
-- `task_clean.go` - Orphaned file cleanup
+- `task_verify.go` - Finding, and optionally purging, missing files (replaces the deprecated Clean task)
 - `task_autotag.go` - Automatic tagging
 - `task_identify.go` - Scene identification
 
@@ -202,7 +202,6 @@ ui/v2.5/
 │   │   ├── generated-graphql.ts # Auto-generated TypeScript types
 │   │   ├── createClient.ts      # Apollo client setup
 │   │   ├── config.ts            # Configuration
-│   │   ├── scenes.ts            # Scene-specific queries
 │   │   ├── performers.ts       # Performer-specific queries
 │   │   └── ...
 │   ├── components/       # React components
@@ -248,7 +247,7 @@ ui/v2.5/
 
 **Service Layer** (`src/core/`):
 - `StashService.ts` - Main GraphQL client with typed queries/mutations
-- Domain-specific files (scenes.ts, performers.ts, etc.) - Organized queries
+- Domain-specific files (performers.ts, tags.ts, etc.) - Organized queries
 - `createClient.ts` - Apollo client setup with authentication and uploads
 
 ## Database Layer
@@ -299,12 +298,22 @@ ui/v2.5/
 **Example Query** (`pkg/sqlite/scene.go`):
 ```go
 func (qb *SceneStore) Find(ctx context.Context, id int) (*models.Scene, error) {
-    var scene models.Scene
-    err := qb.repository.queryStruct(ctx, qb.sceneQuery(), []interface{}{id}, &scene)
+    ret, err := qb.find(ctx, id)
+    if errors.Is(err, sql.ErrNoRows) {
+        return nil, nil
+    }
+    return ret, err
+}
+
+func (qb *SceneStore) find(ctx context.Context, id int) (*models.Scene, error) {
+    q := qb.selectDataset().Where(qb.tableMgr.byID(id))
+
+    ret, err := qb.get(ctx, q)
     if err != nil {
         return nil, err
     }
-    return &scene, nil
+
+    return ret, nil
 }
 ```
 
@@ -369,15 +378,16 @@ func (qb *SceneStore) Find(ctx context.Context, id int) (*models.Scene, error) {
 
 ### Adding a New GraphQL Field
 
-1. Define field in `graphql/schema/schema.graphql`
+1. Define the field in `graphql/schema/types/*.graphql`, or in `graphql/schema/schema.graphql` for queries, mutations and subscriptions
 2. Run `make generate-backend` to regenerate types
 3. Implement resolver in `internal/api/resolver_*.go`
 4. If query requires new repository method:
    - Add interface to `pkg/models/repository_*.go`
    - Implement in `pkg/sqlite/*.go`
+   - Run `make generate-test-mocks` to regenerate the mocks
 5. Add frontend query in `ui/v2.5/graphql/`
 6. Run `make generate-ui` to regenerate frontend types
-   - Frontend type checking runs in CI — you do not need to run `tsc` locally.
+7. Run `make validate-ui`, which includes type checking
 
 ### Adding a Database Migration
 
@@ -390,8 +400,10 @@ func (qb *SceneStore) Find(ctx context.Context, id int) (*models.Scene, error) {
 ### Running Tests
 
 ```bash
-# Backend test
+# Backend unit and integration tests
 make it
+# Frontend lint, type and format checks
+make validate-ui
 ```
 
 ### Building
