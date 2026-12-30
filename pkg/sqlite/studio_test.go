@@ -2010,6 +2010,48 @@ func TestStudioQuerySortOCounter(t *testing.T) {
 	})
 }
 
+func TestStudioQuerySortAverageSceneRating(t *testing.T) {
+	withTxn(func(ctx context.Context) error {
+		// The studio with two scenes averages 50, below the single scene studio's 60.
+		for sceneIdx, rating := range map[int]int{
+			sceneIdx1WithStudio: 20,
+			sceneIdx2WithStudio: 80,
+			sceneIdxWithStudio:  60,
+		} {
+			_, err := db.Scene.UpdatePartial(ctx, sceneIDs[sceneIdx], models.ScenePartial{Rating: models.NewOptionalInt(rating)})
+			if err != nil {
+				return err
+			}
+		}
+
+		sortBy := "average_scene_rating"
+		direction := models.SortDirectionEnumAsc
+		findFilter := &models.FindFilterType{Sort: &sortBy, Direction: &direction}
+		studios := queryStudios(ctx, t, nil, findFilter)
+		assertBefore := func(firstID, secondID int) {
+			t.Helper()
+			firstIndex, secondIndex := -1, -1
+			for i, studio := range studios {
+				if studio.ID == firstID {
+					firstIndex = i
+				}
+				if studio.ID == secondID {
+					secondIndex = i
+				}
+			}
+			assert.GreaterOrEqual(t, firstIndex, 0)
+			assert.GreaterOrEqual(t, secondIndex, 0)
+			assert.Less(t, firstIndex, secondIndex)
+		}
+		assertBefore(studioIDs[studioIdxWithTwoScenes], studioIDs[studioIdxWithScene])
+
+		direction = models.SortDirectionEnumDesc
+		studios = queryStudios(ctx, t, nil, findFilter)
+		assertBefore(studioIDs[studioIdxWithScene], studioIDs[studioIdxWithTwoScenes])
+		return nil
+	})
+}
+
 func TestStudioQuerySortOCounterAll(t *testing.T) {
 	withTxn(func(ctx context.Context) error {
 		sortBy := "o_counter_all"

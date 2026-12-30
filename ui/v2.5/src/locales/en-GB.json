@@ -1462,6 +1462,7 @@
   "queue": "Queue",
   "random": "Random",
   "rating": "Rating",
+  "average_scene_rating": "Average Scene Rating",
   "recently_added_objects": "Recently Added {objects}",
   "recently_released_objects": "Recently Released {objects}",
   "refer_to": "Please see {link}.",

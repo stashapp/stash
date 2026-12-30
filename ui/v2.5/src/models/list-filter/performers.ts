@@ -23,6 +23,7 @@ import { GroupsCriterionOption } from "./criteria/groups";
 const defaultSortBy = "name";
 const sortByOptions = [
   "name",
+  "average_scene_rating",
   "height",
   "birthdate",
   "tag_count",

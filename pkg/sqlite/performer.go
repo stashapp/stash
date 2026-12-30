@@ -804,6 +804,15 @@ func (qb *PerformerStore) sortByScenesSize(direction string) string {
 	return " ORDER BY (" + selectPerformerScenesSizeSQL + ") " + direction
 }
 
+func (qb *PerformerStore) sortByAverageSceneRating(direction string) string {
+	return fmt.Sprintf(` ORDER BY (
+		SELECT AVG(%s.rating)
+		FROM %s
+		INNER JOIN %s ON %s.%s = %s.id
+		WHERE %s.%s = %s.id AND %s.rating IS NOT NULL
+	) %s`, sceneTable, performersScenesTable, sceneTable, performersScenesTable, sceneIDColumn, sceneTable, performersScenesTable, performerIDColumn, performerTable, sceneTable, getSortDirection(direction))
+}
+
 var performerSortOptions = sortOptions{
 	"birthdate",
 	"career_start",
@@ -813,6 +822,7 @@ var performerSortOptions = sortOptions{
 	"height",
 	"id",
 	"images_count",
+	"average_scene_rating",
 	"last_o_at",
 	"last_played_at",
 	"latest_scene",
@@ -857,6 +867,8 @@ func (qb *PerformerStore) getPerformerSort(findFilter *models.FindFilterType) (s
 		sortQuery += qb.sortByScenesDuration(direction)
 	case "scenes_size":
 		sortQuery += qb.sortByScenesSize(direction)
+	case "average_scene_rating":
+		sortQuery += qb.sortByAverageSceneRating(direction)
 	case "images_count":
 		sortQuery += getCountSort(performerTable, performersImagesTable, performerIDColumn, direction)
 	case "galleries_count":

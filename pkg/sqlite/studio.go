@@ -639,6 +639,14 @@ func (qb *StudioStore) sortByScenesSize(direction string) string {
 	) %s`, fileTable, sceneTable, scenesFilesTable, scenesFilesTable, sceneIDColumn, sceneTable, fileTable, fileTable, scenesFilesTable, sceneTable, studioIDColumn, studioTable, getSortDirection(direction))
 }
 
+func (qb *StudioStore) sortByAverageSceneRating(direction string) string {
+	return fmt.Sprintf(` ORDER BY (
+		SELECT AVG(%s.rating)
+		FROM %s
+		WHERE %s.%s = %s.id AND %s.rating IS NOT NULL
+	) %s`, sceneTable, sceneTable, sceneTable, studioIDColumn, studioTable, sceneTable, getSortDirection(direction))
+}
+
 // used for sorting on performer latest scene
 var selectStudioLatestSceneSQL = utils.StrFormat(
 	"SELECT MAX(date) FROM ("+
@@ -715,6 +723,7 @@ func (qb *StudioStore) sortByOCounterAll(direction string) string {
 }
 
 var studioSortOptions = sortOptions{
+	"average_scene_rating",
 	"child_count",
 	"created_at",
 	"galleries_count",
@@ -762,6 +771,8 @@ func (qb *StudioStore) getStudioSort(findFilter *models.FindFilterType) (string,
 		sortQuery += qb.sortByScenesDuration(direction)
 	case "scenes_size":
 		sortQuery += qb.sortByScenesSize(direction)
+	case "average_scene_rating":
+		sortQuery += qb.sortByAverageSceneRating(direction)
 	case "images_count":
 		sortQuery += getCountSort(studioTable, imageTable, studioIDColumn, direction)
 	case "galleries_count":

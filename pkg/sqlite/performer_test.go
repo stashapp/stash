@@ -2532,6 +2532,48 @@ func TestPerformerQuerySortScenesCount(t *testing.T) {
 	})
 }
 
+func TestPerformerQuerySortAverageSceneRating(t *testing.T) {
+	withTxn(func(ctx context.Context) error {
+		// The performer with two scenes averages 50, below the single scene performer's 60.
+		for sceneIdx, rating := range map[int]int{
+			sceneIdx1WithPerformer: 20,
+			sceneIdx2WithPerformer: 80,
+			sceneIdxWithPerformer:  60,
+		} {
+			_, err := db.Scene.UpdatePartial(ctx, sceneIDs[sceneIdx], models.ScenePartial{Rating: models.NewOptionalInt(rating)})
+			if err != nil {
+				return err
+			}
+		}
+
+		sortBy := "average_scene_rating"
+		direction := models.SortDirectionEnumAsc
+		findFilter := &models.FindFilterType{Sort: &sortBy, Direction: &direction}
+		performers := queryPerformers(ctx, t, nil, findFilter)
+		assertBefore := func(firstID, secondID int) {
+			t.Helper()
+			firstIndex, secondIndex := -1, -1
+			for i, performer := range performers {
+				if performer.ID == firstID {
+					firstIndex = i
+				}
+				if performer.ID == secondID {
+					secondIndex = i
+				}
+			}
+			assert.GreaterOrEqual(t, firstIndex, 0)
+			assert.GreaterOrEqual(t, secondIndex, 0)
+			assert.Less(t, firstIndex, secondIndex)
+		}
+		assertBefore(performerIDs[performerIdxWithTwoScenes], performerIDs[performerIdxWithScene])
+
+		direction = models.SortDirectionEnumDesc
+		performers = queryPerformers(ctx, t, nil, findFilter)
+		assertBefore(performerIDs[performerIdxWithScene], performerIDs[performerIdxWithTwoScenes])
+		return nil
+	})
+}
+
 func TestPerformerCountByTagID(t *testing.T) {
 	withTxn(func(ctx context.Context) error {
 		sqb := db.Performer
