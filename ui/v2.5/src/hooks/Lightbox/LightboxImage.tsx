@@ -6,9 +6,7 @@ import React, {
   useState,
 } from "react";
 import useResizeObserver from "@react-hook/resize-observer";
-import cx from "classnames";
 import * as GQL from "src/core/generated-graphql";
-import { LoadingIndicator } from "src/components/Shared/LoadingIndicator";
 import { useDebounce } from "src/hooks/debounce";
 
 const ZOOM_STEP = 1.1;
@@ -26,8 +24,6 @@ const LARGE_IMAGE_PIXELS = 30_000_000;
 const LARGE_IMAGE_MAX_ZOOM_PHONE = 5;
 const LARGE_IMAGE_MAX_ZOOM_TABLET = 10;
 const PHONE_MAX_WIDTH = 600;
-// The first zoom into a large image can block the browser for seconds.
-const MIN_BUSY_MS = 400;
 
 const MOUSE_CLICK_MS = 200;
 const MOUSE_SLOP = 3; // px a press may move and still be a click
@@ -213,10 +209,6 @@ export const LightboxImage: React.FC<IProps> = ({
   const gesture = useRef<Gesture | null>(null);
   const lastTap = useRef<{ point: IPoint; time: number } | null>(null);
 
-  const [pinching, setPinching] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const zoomedIn = useRef(false);
-
   const scrollAttempts = useRef(0);
 
   useEffect(() => {
@@ -264,7 +256,6 @@ export const LightboxImage: React.FC<IProps> = ({
         scaleUp
       )
     : 1;
-  const isLargeImage = imageWidth * imageHeight > LARGE_IMAGE_PIXELS;
   const maxZoom = getMaxZoom(imageWidth * imageHeight, fitScale);
   const zoom = Math.min(requestedZoom, maxZoom);
   const scale = fitScale * zoom;
@@ -525,21 +516,6 @@ export const LightboxImage: React.FC<IProps> = ({
     });
   }
 
-  // The first zoom into a large image can block the browser while it draws the
-  // image, so let it paint the busy indicator beforehand.
-  function zoomInWhenPainted(zoomIn: () => void) {
-    if (!isLargeImage || zoomedIn.current) {
-      zoomIn();
-      return;
-    }
-
-    zoomedIn.current = true;
-    setBusy(true);
-    // cannot fire while the browser is blocked
-    window.setTimeout(() => setBusy(false), MIN_BUSY_MS);
-    requestAnimationFrame(() => window.setTimeout(zoomIn, 0));
-  }
-
   function onDoubleTap(point: IPoint) {
     if (Math.abs(zoom - 1) >= ZOOMED_THRESHOLD) {
       setZoom(1);
@@ -549,9 +525,7 @@ export const LightboxImage: React.FC<IProps> = ({
 
     // zoom to native size, or further if that would hardly change anything
     const newZoom = Math.min(Math.max(1 / fitScale, 2), maxZoom);
-    zoomInWhenPainted(() =>
-      zoomAround(newZoom, point, point, { zoom, offset })
-    );
+    zoomAround(newZoom, point, point, { zoom, offset });
   }
 
   function onTap(point: IPoint, time: number) {
@@ -612,8 +586,6 @@ export const LightboxImage: React.FC<IProps> = ({
         zoom,
         offset,
       };
-      zoomedIn.current = true;
-      setPinching(true);
     } else {
       gesture.current = null;
     }
@@ -658,7 +630,6 @@ export const LightboxImage: React.FC<IProps> = ({
     const g = gesture.current;
     const point = { x: ev.clientX, y: ev.clientY };
     gesture.current = null;
-    setPinching(false);
 
     if (g?.kind === "pinch") {
       // carry on with the finger that is still down
@@ -683,7 +654,6 @@ export const LightboxImage: React.FC<IProps> = ({
   function onPointerCancel(ev: React.PointerEvent) {
     pointers.current.delete(ev.pointerId);
     gesture.current = null;
-    setPinching(false);
   }
 
   const ImageView = isVideo ? "video" : "img";
@@ -719,17 +689,6 @@ export const LightboxImage: React.FC<IProps> = ({
             style={{ touchAction: "none" }}
             onWheel={current ? (e) => onImageScroll(e) : undefined}
           />
-        </div>
-      ) : undefined}
-      {isLargeImage && current && !pinching ? (
-        /* Always rendered, as an animation that is already running keeps going
-           while the browser is blocked, but a new one would not start. Removed
-           during a pinch, which it would slow down. */
-        <div
-          className={cx(`${CLASSNAME_IMAGE}-busy`, { active: busy })}
-          aria-hidden={!busy}
-        >
-          <LoadingIndicator inline message="" />
         </div>
       ) : undefined}
     </div>
