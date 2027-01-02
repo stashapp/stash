@@ -4537,8 +4537,8 @@ func TestSceneQuerySorting(t *testing.T) {
 	}
 }
 
-func TestSceneQueryProductionDateSortFallback(t *testing.T) {
-	runWithRollbackTxn(t, "scene date sort fallback", func(t *testing.T, ctx context.Context) {
+func TestSceneQueryChronologicalDateSort(t *testing.T) {
+	runWithRollbackTxn(t, "chronological scene date sort", func(t *testing.T, ctx context.Context) {
 		assert := assert.New(t)
 
 		parseDate := func(value string) *models.Date {
@@ -4591,7 +4591,7 @@ func TestSceneQueryProductionDateSortFallback(t *testing.T) {
 			"scene-date-sort-fallback-production-year",
 			"scene-date-sort-fallback-production-month",
 			"scene-date-sort-fallback-release-day",
-		}, queryTitles("production_date", models.SortDirectionEnumAsc))
+		}, queryTitles("chronological_date", models.SortDirectionEnumAsc))
 		assert.Equal([]string{
 			"scene-date-sort-fallback-release-day",
 			"scene-date-sort-fallback-production-month",
@@ -4600,7 +4600,31 @@ func TestSceneQueryProductionDateSortFallback(t *testing.T) {
 			"scene-date-sort-fallback-production-day",
 			"scene-date-sort-fallback-release-year",
 			"scene-date-sort-fallback-none",
-		}, queryTitles("production_date", models.SortDirectionEnumDesc))
+		}, queryTitles("chronological_date", models.SortDirectionEnumDesc))
+
+		productionDates := queryTitles("production_date", models.SortDirectionEnumAsc)
+		assert.Equal([]string{
+			"scene-date-sort-fallback-none",
+			"scene-date-sort-fallback-release-month",
+			"scene-date-sort-fallback-release-year",
+		}, productionDates[:3])
+		assert.Equal([]string{
+			"scene-date-sort-fallback-production-day",
+			"scene-date-sort-fallback-production-year",
+			"scene-date-sort-fallback-production-month",
+			"scene-date-sort-fallback-release-day",
+		}, productionDates[3:])
+
+		releaseDates := queryTitles("date", models.SortDirectionEnumAsc)
+		assert.Equal([]string{
+			"scene-date-sort-fallback-none",
+			"scene-date-sort-fallback-production-month",
+			"scene-date-sort-fallback-production-year",
+			"scene-date-sort-fallback-release-year",
+			"scene-date-sort-fallback-release-month",
+			"scene-date-sort-fallback-release-day",
+			"scene-date-sort-fallback-production-day",
+		}, releaseDates)
 	})
 }
 

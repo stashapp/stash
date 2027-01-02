@@ -1459,6 +1459,7 @@
   "primary_file": "Primary file",
   "primary_tag": "Primary Tag",
   "production_date": "Production Date",
+  "chronological_date": "Chronological Date",
   "queue": "Queue",
   "random": "Random",
   "rating": "Rating",

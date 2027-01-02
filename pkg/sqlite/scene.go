@@ -1198,6 +1198,7 @@ var sceneSortOptions = sortOptions{
 	"code",
 	"date",
 	"production_date",
+	"chronological_date",
 	"file_count",
 	"filesize",
 	"duration",
@@ -1277,7 +1278,7 @@ func (qb *SceneStore) setSceneSort(query *queryBuilder, findFilter *models.FindF
 
 	direction := findFilter.GetDirection()
 	switch sort {
-	case "production_date":
+	case "chronological_date":
 		query.sortAndPagination += fmt.Sprintf(
 			" ORDER BY COALESCE(NULLIF(scenes.production_date, ''), NULLIF(scenes.date, '')) %s",
 			getSortDirection(direction),
