@@ -43,6 +43,7 @@ const sortByOptions = [
   "organized",
   "date",
   "production_date",
+  "chronological_date",
   "file_count",
   "duration",
   "framerate",
